@@ -53,11 +53,11 @@ def auth_token() -> str:
     return _httpd.RequestHandlerClass.auth_token
 
 
-def finish_chaoxing_login(api: str, web: str, catalog: str, remember: bool) -> str:
+def finish_chaoxing_login(api: str, web: str, catalog: str, remember: bool, notice: str = "") -> str:
     """由原生登录窗口的完成按钮触发，只返回状态。"""
     if _httpd is None:
         return "retry"
-    return _httpd.RequestHandlerClass.chaoxing_login(api, web, catalog, remember)
+    return _httpd.RequestHandlerClass.chaoxing_login(api, web, catalog, remember, notice)
 
 
 def stop() -> None:

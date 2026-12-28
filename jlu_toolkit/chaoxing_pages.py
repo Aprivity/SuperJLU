@@ -200,3 +200,67 @@ def pending_count(record):
     if not str(total).isdecimal() or not str(done).isdecimal() or int(done) > int(total):
         return None
     return int(total) - int(done)
+
+
+def _notice_text(value):
+    """将平台富文本转为纯文本。离线查看时不加载远程图片、不执行链接。"""
+    if not isinstance(value, str):
+        return ""
+    blocks = re.sub(r"(?i)<(?:br\s*/?|/p|/div|/li)>", "\n", value)
+    reader = _Reader()
+    reader.feed(blocks)
+    reader.close()
+    parts, stack = [], [reader.stack[0]]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, str):
+            parts.append(node)
+        elif node.tag == "img":
+            parts.append("[图片]")
+        elif node.tag not in ("script", "style", "iframe", "object"):
+            stack.extend(reversed(node.parts))
+    return "\n".join(line.strip() for line in "".join(parts).splitlines() if line.strip())
+
+
+def _notice_time(value):
+    from datetime import datetime, timedelta, timezone
+    raw = str(value or "").strip()
+    if raw.isdecimal() and len(raw) in (10, 13):
+        ts = int(raw) / (1000 if len(raw) == 13 else 1)
+        return datetime.fromtimestamp(ts, timezone(timedelta(hours=8))).strftime("%Y-%m-%d %H:%M")
+    return raw[:32]
+
+
+def parse_inbox(data):
+    """兼容 notices.list、data.notices 和直接列表；格式不明时不覆盖缓存。"""
+    cursor = None
+    block = data
+    for _ in range(6):
+        if not isinstance(block, dict):
+            break
+        if any(str(block.get(k)).lower() in ("false", "-1") for k in ("result", "success", "status")):
+            raise PageError("收件箱读取失败，请检查学习通登录状态。")
+        cursor = block.get("lastGetId", cursor)
+        block = next((block[k] for k in ("notices", "noticeList", "list", "data", "rows", "items", "results")
+                      if isinstance(block.get(k), (list, dict))), None)
+    if not isinstance(block, list):
+        raise PageError("无法识别学习通收件箱，请在官方客户端核对。")
+    rows = []
+    for raw in block:
+        if not isinstance(raw, dict):
+            raise PageError("收件箱返回了无法识别的记录。")
+        title = _notice_text(raw.get("noticeTitle") or raw.get("title"))
+        body = _notice_text(raw.get("content") or raw.get("noticeContent"))
+        if not (title or body):
+            raise PageError("部分通知无法读取，请在学习通核对。")
+        sender = _notice_text(raw.get("createrName") or raw.get("creatorName") or raw.get("senderName"))
+        course = _notice_text(raw.get("courseName"))
+        stamp = _notice_time(raw.get("completeTime") or raw.get("time") or
+                             raw.get("createDate") or raw.get("publishTime"))
+        flag = str(raw.get("isRead", raw.get("isread"))).lower()
+        status = {"true": "已读", "1": "已读", "false": "未读", "0": "未读"}.get(flag, "状态未知")
+        identity = str(raw.get("id") or raw.get("noticeId") or "")
+        rows.append((identity, dict(title=title or "无标题通知", course=" · ".join(filter(None, (sender, course))),
+                                    info=stamp, status=status, pending=status == "未读",
+                                    body=body or "无文字正文，请到学习通查看附件。")))
+    return rows, str(cursor or "")

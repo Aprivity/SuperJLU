@@ -10,20 +10,26 @@ function $(id){
  });
  return controls.get(id);
 }
-const tabs=["work","exam","tasks"].map(cx=>({ ...$(cx),dataset:{cx} }));
+const tabs=["work","exam","tasks","inbox"].map(cx=>({ ...$(cx),dataset:{cx} }));
 $("#cx").querySelectorAll=()=>tabs;
 let ready=false, timer, resolveExam;
+const refreshed=[];
 async function api(path,body){
  switch(path.slice("/api/chaoxing/".length)){
   case "state":return {ready};
   case "start":return {flow:"abc"};
   case "poll":assert.equal(body.flow,"abc");ready=true;return {state:"ready"};
-  case "work":return {items:[{title:"<img>",course:"数学",pending:true},{title:"已提交",pending:false}]};
-  case "exam":return new Promise(resolve=>resolveExam=resolve);
-  case "courses":return {items:[{id:"c1",name:"数学"},{id:"c2",name:"物理"}],skipped:0};
-  case "tasks":
-   if(body.id==="c2")throw new Error("timeout");
-   return {items:[{title:"极限",course:"数学",count:3}]};
+  case "refresh":
+   refreshed.push(body.section);
+   // fall through
+  case "snapshot":{
+   const reply=(items,warning="")=>({ready:true,data:{updated:1704067200,items,warning}});
+   if(body.section==="work")return reply([{title:"<img>",course:"数学",pending:true},{title:"已提交",pending:false}]);
+   if(body.section==="exam")return new Promise(resolve=>resolveExam=resolve);
+   if(body.section==="tasks")return reply([{title:"极限",course:"数学",count:3}],"物理");
+   if(body.section==="inbox")return reply([{title:"通知",body:"<script>考场变更</script>",pending:true,status:"未读"}]);
+   throw new Error(body.section);
+  }
   case "logout":ready=false;return {};
   default:throw new Error(path);
  }
@@ -53,6 +59,15 @@ vm.runInContext(script,context);
  assert.match($("#cx-msg").textContent,/3 个任务点/);
  $("#cx-search").value="线性代数";$("#cx-search").oninput();
  assert.equal(list.innerHTML,"");
+ await tabs[3].onclick();
+ assert.match(list.innerHTML,/考场变更/);
+ assert.doesNotMatch(list.innerHTML,/<script>/);
+ assert.match($("#cx-stamp").textContent,/上次更新/);
+ $("#cx-search").value="考场";$("#cx-search").oninput();
+ assert.match(list.innerHTML,/通知/);
+ assert.deepEqual(refreshed,[]);
+ await $("#cx-refresh").onclick();
+ assert.deepEqual(refreshed,["inbox"]);
  await $("#cx-logout").onclick();
  assert.equal(ready,false);assert.equal($("#cx-board").hidden,true);
  $("#cx-close").onclick();

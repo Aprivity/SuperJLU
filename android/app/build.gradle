@@ -17,8 +17,8 @@ android {
     buildTypes {
         debug {
             // 测试版单独安装，避免与原版签名冲突。CI 分发包关闭应用调试。
-            applicationIdSuffix ".aprivity.chaoxing"
-            versionNameSuffix "-cx.1"
+            applicationIdSuffix ".aprivity.chaoxing.cx2"
+            versionNameSuffix "-cx.2"
             if (System.getenv("GITHUB_ACTIONS") == "true") {
                 debuggable false
                 signingConfig signingConfigs.debug
@@ -93,7 +93,7 @@ if (System.getenv("GITHUB_ACTIONS") == "true" && System.getenv("RUNNER_OS") == "
                 standardOutput = info
             }
             def manifest = info.toString("UTF-8")
-            if (!manifest.contains("package: name='cn.superjlu.app.aprivity.chaoxing'") ||
+            if (!manifest.contains("package: name='cn.superjlu.app.aprivity.chaoxing.cx2'") ||
                     manifest.contains("application-debuggable") || !manifest.contains("arm64-v8a")) {
                 throw new GradleException("学习通版 APK 标识、调试开关或架构异常")
             }

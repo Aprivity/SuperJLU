@@ -13,7 +13,7 @@ from urllib.request import HTTPRedirectHandler, HTTPCookieProcessor, Request, bu
 
 from . import secure_store
 from .chaoxing_pages import (PageError, SignedOut, chapters, fields, parse_courses,
-                             parse_exam_table, parse_list, pending_count, read_page)
+                             parse_exam_table, parse_inbox, parse_list, pending_count, read_page)
 
 PASSPORT = "https://passport2.chaoxing.com"
 LOGIN = PASSPORT + "/login?fid=-1&refer=https%3A%2F%2Fi.chaoxing.com"
@@ -23,7 +23,9 @@ MIDDLE = "https://mooc1.chaoxing.com/visit/stucoursemiddle"
 CATALOG = "https://mooc2-ans.chaoxing.com/mooc2-ans/mycourse/studentcourse"
 LISTS = {"work": MOOC + "/work/stu-work", "exam": MOOC + "/exam-ans/exam/phone/examcode"}
 EXAM_TABLE = "https://mooc1.chaoxing.com/exam-ans/exam/test/examcode/examlist?edition=1&nohead=0&fid="
-HOSTS = {"passport2.chaoxing.com", "mooc1-api.chaoxing.com", "mooc1.chaoxing.com",
+INBOX = "https://notice.chaoxing.com/pc/notice/getNoticeList"
+SECTIONS = ("work", "inbox", "exam", "tasks")
+HOSTS = {"notice.chaoxing.com", "passport2.chaoxing.com", "mooc1-api.chaoxing.com", "mooc1.chaoxing.com",
          "mooc2-ans.chaoxing.com", "i.chaoxing.com", "passport.chaoxing.com"}
 
 
@@ -81,6 +83,51 @@ class Client:
     def uid(self):
         return next((c.value for c in self.jar if c.name == "_uid" and not c.is_expired()
                      and c.value and c.value.isdecimal() and c.value != "0"), None)
+
+    def inbox(self):
+        items, seen, cursor = [], set(), "0"
+        for _ in range(10):
+            payload = self.data(INBOX, form={"type": 1, "notice_type": 1, "sort": 1, "lastValue": cursor},
+                                referer="https://notice.chaoxing.com/")
+            page, following = parse_inbox(payload)
+            before = len(items)
+            for identifier, row in page:
+                key = identifier or (row["title"], row["course"], row["info"], row["body"])
+                if key not in seen:
+                    seen.add(key)
+                    items.append(row)
+            if len(items) == before or not following.isdecimal() or following in ("0", cursor):
+                break
+            cursor = following
+        else:
+            return {"items": items, "note": "显示最近 10 页通知"}
+        return {"items": items}
+
+    def fetch_section(self, section, progress, course_data=None):
+        if section == "work":
+            return {"items": parse_list(self.read(LISTS["work"]), "work")}
+        if section == "exam":
+            return self.exams()
+        if section == "inbox":
+            return self.inbox()
+        courses, skipped = parse_courses(course_data if course_data is not None else self.data(COURSES))
+        items, failed = [], []
+        for index, (key, name) in enumerate(courses.items(), 1):
+            if not progress(f"正在查询 {index}/{len(courses)} · {name}"):
+                return None
+            try:
+                result = self.tasks(key, name)
+                items.extend(result["items"])
+                if result["partial"]:
+                    failed.append(name)
+            except SignedOut:
+                raise
+            except (OSError, ValueError, PageError, TypeError, AttributeError):
+                failed.append(name)
+        if skipped:
+            failed.append(f"{skipped} 门课程信息缺失")
+        return {"items": items, "note": f"已查 {len(courses)} 门课",
+                "warning": "未完整读取：" + "、".join(failed) if failed else ""}
 
     def exams(self):
         # 两个列表的覆盖范围不同。不以标题去重，避免把不同课程的同名考试合并。
@@ -143,60 +190,165 @@ class Client:
 
 
 class Chaoxing:
-    """一个本地 UI 服务对应一个独立会话；前端只接收临时课程索引。"""
+    """本机账号会话及其查询快照。后台网络请求不持有界面读锁。"""
 
     def __init__(self, directory):
         self.lock = threading.Lock()
         self.secret = secure_store.SecretFile(directory, "session-chaoxing")
         self.client = Client()
-        self.saved = False
-        self.authorized = False
+        self.saved = self.authorized = self.attempted = False
+        self.owner = None
         self.qr = None
-        self.courses = {}
-        self.attempted = False
+        self.snapshots = {}
+        self.progress = {}
+        self.errors = {}
+        self.worker = None
 
     def _restore(self):
         if self.attempted:
             return
         self.attempted = True
-        if self.secret.enc_path.is_file():
-            client = Client()
-            for attrs in self.secret.load() or []:
-                cookie = Cookie(**attrs)
-                if not cookie.is_expired():
-                    client.jar.set_cookie(cookie)
-            if client.uid():
-                self.client, self.saved, self.authorized = client, True, True
-            else:
-                self.secret.delete()
+        if not self.secret.enc_path.is_file():
+            return
+        stored = self.secret.load() or {}
+        # cx.1 只保存了 Cookie。升级后不自动查询，缺失的分类可手动刷新。
+        if isinstance(stored, list):
+            stored = {"cookies": stored}
+        client = Client()
+        for attrs in stored.get("cookies", []):
+            cookie = Cookie(**attrs)
+            if not cookie.is_expired():
+                client.jar.set_cookie(cookie)
+        uid = client.uid()
+        owner = stored.get("owner", uid)
+        if not owner or (uid and owner != uid):
+            self._clear()
+            return
+        self.client, self.saved, self.authorized = client, True, bool(uid)
+        self.owner = owner
+        self.snapshots = stored.get("sections", {})
 
     def _save(self):
-        self.saved = False
         cookies = []
-        for c in self.client.jar:
-            attrs = vars(c).copy()
-            attrs["rest"] = attrs.pop("_rest")
-            cookies.append(attrs)
+        if self.authorized:
+            for c in self.client.jar:
+                attrs = vars(c).copy()
+                attrs["rest"] = attrs.pop("_rest")
+                cookies.append(attrs)
         try:
-            self.secret.save(cookies, require_encryption=True)
+            self.secret.save({"owner": self.owner, "cookies": cookies, "sections": self.snapshots},
+                             require_encryption=True)
             self.saved = True
         except (OSError, secure_store.SecureStoreError):
-            pass  # 加密不可用，只保留内存会话
+            self.saved = False  # 加密不可用，仅保留内存副本
 
     def _clear(self):
         self.client = Client()
-        self.saved = False
-        self.authorized = False
-        self.courses.clear()
+        self.worker = None
+        self.saved = self.authorized = False
+        self.owner = None
+        self.snapshots = {}
+        self.errors = {}
+        self.progress = {}
         self.qr = None
         self.attempted = True
         self.secret.delete()
 
-    def finish_android_login(self, api, web, catalog, remember):
+    def _activate(self, client, remember, course_data=None):
+        uid = client.uid()
+        previous = self.snapshots if self.owner == uid else {}
+        self._clear()
+        self.owner, self.client, self.authorized = uid, client, True
+        self.snapshots = previous
+        if remember:
+            self._save()
+        self._schedule(SECTIONS, course_data)
+
+    def _expire(self):
+        # 保留上一次成功的查询结果，失效的 Cookie 不再使用。
+        self.client = Client()
+        self.worker = None
+        self.authorized = False
+        self.progress = {}
+        self.qr = None
+        if self.saved:
+            self._save()
+
+    def _schedule(self, sections, course_data=None):
+        # 仅新登录或手动刷新调用。每个会话一个串行队列，避免重复查询同一分类。
+        for key in sections:
+            self.progress.setdefault(key, "等待更新…")
+            self.errors.pop(key, None)
+        if self.worker and self.worker.is_alive():
+            return
+        self.worker = threading.Thread(target=self._sync, args=(self.client, course_data),
+                                       name="learning-sync", daemon=True)
+        self.worker.start()
+
+    def _sync(self, client, course_data):
+        while True:
+            with self.lock:
+                if client is not self.client:
+                    return
+                if not self.progress:
+                    self.worker = None
+                    return
+                key = next(iter(self.progress))
+                self.progress[key] = "正在更新…"
+
+            def report(text):
+                with self.lock:
+                    if client is not self.client:
+                        return False
+                    self.progress[key] = text
+                    return True
+
+            result, error = None, ""
+            try:
+                result = client.fetch_section(key, report, course_data if key == "tasks" else None)
+                if client.uid() != self.owner:
+                    raise SignedOut()
+            except SignedOut:
+                if key == "inbox" and client.uid() == self.owner:
+                    # 通知使用独立域名，单站失效不应中止课程同步。
+                    error = "收件箱未授权，请重新登录学习通。"
+                else:
+                    with self.lock:
+                        if client is self.client:
+                            self._expire()
+                    return
+            except PageError as exc:
+                error = str(exc)
+            except Exception:
+                error = "更新失败，请检查网络后重试。"
+            with self.lock:
+                if client is not self.client:
+                    return
+                if key == "tasks":
+                    course_data = None
+                self.progress.pop(key, None)
+                if result is not None:
+                    if result.get("warning") and key in self.snapshots:
+                        error = result["warning"]
+                    else:
+                        self.snapshots[key] = dict(result, updated=int(time.time()))
+                        if self.saved:
+                            self._save()
+                if error:
+                    self.errors[key] = error
+
+    def _state(self):
+        return {"ready": self.authorized, "saved": self.saved, "cached": bool(self.snapshots)}
+
+    def _snapshot(self, section):
+        return {**self._state(), "data": self.snapshots.get(section),
+                "progress": self.progress.get(section, ""), "failure": self.errors.get(section, "")}
+
+    def finish_android_login(self, api, web, catalog, remember, notice=""):
         """仅由应用内的原生登录窗口调用。按查询主机隔离会话，验证通过才替换旧会话。"""
         client = Client()
         try:
-            for url, header in ((MOOC, api), (MIDDLE, web), (CATALOG, catalog)):
+            for url, header in ((MOOC, api), (MIDDLE, web), (CATALOG, catalog), (INBOX, notice)):
                 host = urlsplit(url).hostname
                 if not header:
                     continue
@@ -220,10 +372,7 @@ class Chaoxing:
             if not isinstance(data.get("channelList"), list) or data.get("result") is False:
                 return "verify"
             with self.lock:
-                self._clear()
-                self.client, self.authorized = client, True
-                if remember:
-                    self._save()
+                self._activate(client, remember, data)
             return "ready"
         except (PageError, ValueError):
             return "verify"
@@ -231,15 +380,16 @@ class Chaoxing:
             return "retry"
 
     def _start(self, remember):
-        self._clear()
-        form = fields(read_page(self.client.read(LOGIN), login=True))
+        self.qr = None
+        client = Client()
+        form = fields(read_page(client.read(LOGIN), login=True))
         if not form.get("uuid") or not form.get("enc"):
             raise PageError("登录页未提供二维码，请稍后重试。")
         url = PASSPORT + "/createqr?" + urlencode({"uuid": form["uuid"], "fid": -1})
-        png = self.client.read(url, referer=LOGIN, image=True)
+        png = client.read(url, referer=LOGIN, image=True)
         keys = ("uuid", "enc", "doubleFactorLogin", "forbidotherlogin")
         flow = secrets.token_hex(12)
-        self.qr = (flow, time.monotonic() + 120, png, {k: form.get(k) or "0" for k in keys}, remember)
+        self.qr = (flow, time.monotonic() + 120, png, {k: form.get(k) or "0" for k in keys}, remember, client)
         return {"flow": flow}
 
     def image(self, flow):
@@ -251,23 +401,20 @@ class Chaoxing:
     def _poll(self, flow):
         if not self.qr or self.qr[0] != flow:
             raise PageError("二维码已失效，请重新获取。")
-        _, deadline, _, form, remember = self.qr
+        _, deadline, _, form, remember, client = self.qr
         if time.monotonic() >= deadline:
             self.qr = None
             raise PageError("二维码已过期，请重新获取。")
-        data = self.client.data(PASSPORT + "/getauthstatus/v2", form=form, referer=LOGIN)
+        data = client.data(PASSPORT + "/getauthstatus/v2", form=form, referer=LOGIN)
         if str(data.get("status")).lower() in ("true", "1"):
             self.qr = None
-            if str(data.get("containTwoFactorLogin")).lower() in ("true", "1") or not self.client.uid():
-                self._clear()
+            if str(data.get("containTwoFactorLogin")).lower() in ("true", "1") or not client.uid():
                 raise PageError("未能确认登录，请先在学习通官方页面完成安全验证。")
-            self.authorized = True
-            if remember:
-                self._save()
+            self._activate(client, remember)
             return {"state": "ready", "saved": self.saved}
         state = str(data.get("type"))
         if state in ("2", "6", "7"):
-            self._clear()
+            self.qr = None
             raise PageError("二维码已过期、被取消或被拒绝，请重新获取。")
         return {"state": "confirm" if state == "4" else "waiting"}
 
@@ -279,27 +426,23 @@ class Chaoxing:
             return self._start(body.get("remember") is True)
         if action == "cancel":
             if self.qr and self.qr[0] == body.get("flow"):
-                self._clear()
+                self.qr = None
             return {}
         if action == "poll":
             return self._poll(body.get("flow"))
         self._restore()
-        ready = self.authorized and bool(self.client.uid())
+        if self.authorized and not self.client.uid():
+            self._expire()
         if action == "state":
-            return {"ready": ready, "saved": self.saved}
-        if not ready:
-            raise SignedOut()
-        if action == "exam":
-            return self.client.exams()
-        if action == "work":
-            return {"items": parse_list(self.client.read(LISTS[action]), action)}
-        if action == "courses":
-            courses, skipped = parse_courses(self.client.data(COURSES))
-            self.courses = {secrets.token_hex(8): (key, name) for key, name in courses.items()}
-            return {"items": [{"id": k, "name": v[1]} for k, v in self.courses.items()], "skipped": skipped}
-        if action == "tasks" and body.get("id") in self.courses:
-            return self.client.tasks(*self.courses[body["id"]])
-        raise PageError("请求已失效，请刷新后重试。")
+            return self._state()
+        section = body.get("section")
+        if action in ("snapshot", "refresh") and section in SECTIONS:
+            if action == "refresh":
+                if not self.authorized:
+                    raise SignedOut()
+                self._schedule([section])
+            return self._snapshot(section)
+        raise PageError("未知的学习通请求。")
 
     def request(self, action, body):
         with self.lock:
@@ -307,7 +450,7 @@ class Chaoxing:
                 return {"ok": True, **self._dispatch(action, body)}
             except SignedOut as exc:
                 try:
-                    self._clear()
+                    self._expire()
                 except OSError:
                     return {"ok": False, "error": "无法删除本机登录记录，请检查文件权限。"}
                 return {"ok": False, "expired": True, "error": str(exc)}

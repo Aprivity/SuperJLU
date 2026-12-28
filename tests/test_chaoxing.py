@@ -60,6 +60,8 @@ def service(tmp_path, monkeypatch):
             return '{"status":true}'
         if url == cx.LISTS["work"]:
             return WORK
+        if url == cx.INBOX:
+            return json.dumps({"notices": {"list": [{"id": "1", "content": "请按时提交", "isread": 0}]}})
         if url == cx.EXAM_TABLE:
             return '<table class="dataTable"></table>'
         if url == cx.LISTS["exam"]:
@@ -86,34 +88,137 @@ def login(service, remember=False):
     result = service.request("poll", start)
     assert result.get("state") == "ready"
     assert service.image(start["flow"]) is None
+    wait_sync(service)
     return result
+
+
+def wait_sync(service):
+    worker = service.worker
+    if worker:
+        worker.join(3)
+        assert not worker.is_alive()
+
+
+def snapshot(service, section, refresh=False):
+    if refresh:
+        service.request("refresh", {"section": section})
+        wait_sync(service)
+    return service.request("snapshot", {"section": section})
 
 
 def test_qr_query_and_logout(service):
     assert not service.request("state", {})["ready"]
     login(service)
-    assert len(service.request("work", {})["items"]) == 2
-    assert len(service.request("exam", {})["items"]) == 3
-    courses = service.request("courses", {})
-    assert not courses["skipped"]
-    assert not service.request("tasks", {"id": "https://example.invalid"})["ok"]
-    result = service.request("tasks", courses["items"][0])
-    assert not result["partial"]
+    assert len(snapshot(service, "work")["data"]["items"]) == 2
+    assert len(snapshot(service, "exam")["data"]["items"]) == 3
+    assert snapshot(service, "inbox")["data"]["items"][0]["body"] == "请按时提交"
+    assert not service.request("refresh", {"section": "https://example.invalid"})["ok"]
+    result = snapshot(service, "tasks")["data"]
+    assert not result["warning"]
     assert [(r["title"], r["count"]) for r in result["items"]] == [("1.1 微分", 2), ("极限", 3)]
     assert service.request("logout", {})["ok"]
     assert not service.request("state", {})["ready"]
-    assert not service.request("work", {})["ok"]
+    assert snapshot(service, "work")["data"] is None
     assert not service.secret.exists()
 
 
 def test_partial_and_expiry(service, monkeypatch):
     login(service)
-    course = service.request("courses", {})["items"][0]
-    monkeypatch.setattr(service.client, "data", lambda *a, **kw: {})
-    assert service.request("tasks", course)["partial"]
+    old = snapshot(service, "tasks")["data"]
+    original = service.client.data
+    monkeypatch.setattr(service.client, "data", lambda url, **kw: {} if "myjobsnodesmap" in url else original(url, **kw))
+    res = snapshot(service, "tasks", True)
+    assert res["failure"] and res["data"] == old
     monkeypatch.setattr(service.client, "read", lambda *a, **kw: '<title>用户登录</title>')
-    assert service.request("exam", {})["expired"]
+    res = snapshot(service, "exam", True)
+    assert not res["ready"] and res["cached"] and len(res["data"]["items"]) == 3
     assert not service.request("state", {})["ready"]
+
+
+def test_cache_restores_without_network_and_manual_refresh_is_scoped(service, monkeypatch, tmp_path):
+    pytest.importorskip("cryptography")
+    monkeypatch.setattr(secure_store, "_get_key", lambda create: b"k" * 32)
+    login(service, True)
+    assert service.secret.enc_path.exists()
+    assert "请按时提交".encode() not in service.secret.enc_path.read_bytes()
+    calls = []
+    def read(client, url, **kwargs):
+        calls.append(url)
+        return '<ul class="nav"></ul>'
+    monkeypatch.setattr(cx.Client, "read", read)
+    restored = cx.Chaoxing(tmp_path)
+    assert restored.request("state", {})["ready"]
+    for _ in range(3):
+        for key in cx.SECTIONS:
+            assert snapshot(restored, key)["data"]["items"]
+    assert not calls
+    assert snapshot(restored, "work", True)["data"]["items"] == []
+    assert calls == [cx.LISTS["work"]]
+    assert snapshot(cx.Chaoxing(tmp_path), "work")["data"]["items"] == []
+    assert calls == [cx.LISTS["work"]]
+    restored.request("logout", {})
+    assert not cx.Chaoxing(tmp_path).request("state", {})["cached"]
+
+
+def test_inbox_cursor_and_sanitization(monkeypatch):
+    client = cx.Client()
+    calls = []
+    def page(url, **kwargs):
+        assert url == cx.INBOX
+        form = kwargs["form"]
+        calls.append(form["lastValue"])
+        record = {"id": "9", "title": "期末", "isread": 0, "createrName": "朱老师",
+                  "content": "<p>第一行</p>实习<br>时间<img src='https://example.invalid'><script>bad()</script>",
+                  "completeTime": 1704067200000}
+        if len(calls) == 1:
+            return {"notices": {"list": [record], "lastGetId": "98765"}}
+        return {"data": {"notices": [record, {"noticeId": 10, "isRead": "1", "title": "通知"}]}}
+    monkeypatch.setattr(client, "data", page)
+    result = client.inbox()["items"]
+    assert len(result) == 2 and calls == ["0", "98765"]
+    assert result[0]["body"] == "第一行\n实习\n时间[图片]"
+    assert result[0]["status"] == "未读" and result[0]["info"] == "2024-01-01 08:00"
+    assert result[1]["status"] == "已读"
+    assert cx.parse_inbox({"notices": {"list": []}}) == ([], "")
+    for bad in ({}, {"result": False, "data": []}, {"notices": {"list": [1]}}):
+        with pytest.raises(PageError):
+            cx.parse_inbox(bad)
+
+
+def test_stale_result_is_discarded_after_logout(service, monkeypatch):
+    from threading import Event
+    login(service)
+    started, resume = Event(), Event()
+    def slow(*args):
+        started.set()
+        resume.wait(3)
+        return {"items": [{"title": "old"}]}
+    monkeypatch.setattr(service.client, "fetch_section", slow)
+    service.request("refresh", {"section": "inbox"})
+    assert started.wait(1)
+    worker = service.worker
+    assert snapshot(service, "inbox")["progress"]
+    service.request("logout", {})
+    resume.set()
+    worker.join(2)
+    assert not service.snapshots and not service.secret.exists()
+
+
+def test_same_account_relogin_refreshes_and_different_account_is_isolated(service, monkeypatch):
+    login(service)
+    old = snapshot(service, "work")["data"]
+    def failing(*args):
+        raise TimeoutError("private")
+    monkeypatch.setattr(cx.Client, "fetch_section", failing)
+    login(service)
+    res = snapshot(service, "work")
+    assert res["failure"] and res["data"] == old
+    assert service.finish_android_login("_uid=12", "", "", False, "_uid=12; vc3=notice") == "ready"
+    wait_sync(service)
+    assert not service.snapshots
+    req = Request(cx.INBOX)
+    service.client.jar.add_cookie_header(req)
+    assert "vc3=notice" in req.get_header("Cookie")
 
 
 def test_no_plaintext_fallback(service, monkeypatch):
@@ -140,7 +245,7 @@ def test_stale_qr_and_cancellation(service, monkeypatch):
     new = service.request("start", {})
     service.request("cancel", old)
     assert not service.request("poll", old)["ok"]
-    monkeypatch.setattr(service.client, "data", lambda *a, **kw: {"type": "4"})
+    monkeypatch.setattr(service.qr[-1], "data", lambda *a, **kw: {"type": "4"})
     assert service.request("poll", new)["state"] == "confirm"
     service.request("cancel", new)
     assert not service.request("poll", new)["ok"]
@@ -149,14 +254,15 @@ def test_stale_qr_and_cancellation(service, monkeypatch):
 
 def test_bad_login_response_and_no_secrets(service, monkeypatch):
     flow = service.request("start", {})
-    monkeypatch.setattr(service.client, "data", lambda *a, **kw: {"status": True, "containTwoFactorLogin": True})
+    monkeypatch.setattr(service.qr[-1], "data", lambda *a, **kw: {"status": True, "containTwoFactorLogin": True})
     assert not service.request("poll", flow)["ok"]
     assert not service.request("state", {})["ready"]
     login(service)
     def fail(*args, **kw):
         raise OSError("https://example.invalid/?cookie=private")
     monkeypatch.setattr(service.client, "read", fail)
-    assert "private" not in str(service.request("work", {}))
+    res = snapshot(service, "work", True)
+    assert res["failure"] and res["data"] and "private" not in str(res)
 
 
 def test_redirect_limits():
@@ -229,6 +335,7 @@ def test_phone_session_validated_and_scoped(service, monkeypatch, tmp_path):
     host_a = "_uid=123; vc3=api; password=never; sms=never; superjlu_t=never"
     result = service.finish_android_login(host_a, "_uid=123; vc3=site", "_uid=123; vc3=list", True)
     assert result == "ready"
+    wait_sync(service)
     assert service.request("state", {})["ready"]
     assert all("never" not in c.value and c.secure for c in service.client.jar)
     for url, expected in [(cx.MOOC, "api"), (cx.MIDDLE, "site"), (cx.CATALOG, "list")]:
@@ -279,8 +386,29 @@ def test_phone_native_only(service, tmp_path):
     assert module.finish_chaoxing_login("_uid=12", "", "", False) == "retry"
     module._httpd = SimpleNamespace(RequestHandlerClass=handler)
     assert module.finish_chaoxing_login("_uid=12", "", "", False) == "ready"
+    wait_sync(handler.chaoxing_login.__self__)
     assert not service.request("finish_android_login", {"api": "_uid=12"})["ok"]
     source = (root / "java/cn/superjlu/app/ChaoxingLogin.java").read_text(encoding="utf-8")
     assert "addJavascriptInterface" not in source and "evaluateJavascript" not in source
     assert "CookieManager.getInstance" not in source and "setProfile(web, PROFILE)" in source
     assert "FLAG_SECURE" in source and "onReceivedSslError" not in source
+
+
+def test_notice_auth_failure_does_not_interrupt_tasks(service, monkeypatch):
+    original = cx.Client.inbox
+    def denied(client):
+        raise SignedOut()
+    monkeypatch.setattr(cx.Client, "inbox", denied)
+    login(service)
+    assert snapshot(service, "inbox")["failure"]
+    assert snapshot(service, "tasks")["data"]["items"]
+    monkeypatch.setattr(cx.Client, "inbox", original)
+    assert snapshot(service, "inbox", True)["data"]["items"]
+
+
+def test_cancelled_relogin_keeps_previous_results(service):
+    login(service)
+    before = snapshot(service, "inbox")["data"]
+    pending = service.request("start", {})
+    service.request("cancel", pending)
+    assert snapshot(service, "inbox")["data"] == before

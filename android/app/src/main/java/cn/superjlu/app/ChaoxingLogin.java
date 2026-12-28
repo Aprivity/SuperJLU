@@ -142,11 +142,12 @@ final class ChaoxingLogin {
         cancel.setEnabled(false);
         status.setText("正在向超星确认课程查询权限…");
         String api = session("mooc1-api"), site = session("mooc1"), catalog = session("mooc2-ans");
+        String notice = session("notice");
         new Thread(() -> {
             String result;
             try {
                 result = Python.getInstance().getModule("jlu_android")
-                        .callAttr("finish_chaoxing_login", api, site, catalog, remember).toString();
+                        .callAttr("finish_chaoxing_login", api, site, catalog, remember, notice).toString();
             } catch (RuntimeException error) {
                 result = "retry";
             }

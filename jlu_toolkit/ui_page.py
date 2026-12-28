@@ -293,6 +293,11 @@ dialog#login .vpn-hint a{color:var(--pri);font-weight:600}
 #cx-filter{display:inline-block;margin-top:10px}
 #cx-msg{overflow-wrap:anywhere}
 #cx-msg[data-error=true]{color:var(--bad)}
+#cx-list summary{list-style:none;cursor:pointer}
+#cx-list .cx-read{font-size:12px;color:var(--pri)}
+#cx-list details[open] .cx-read{display:none}
+#cx-list .cx-body{margin-top:10px;padding:12px;background:var(--card2);white-space:pre-wrap;line-height:1.75;border-radius:10px}
+#cx-stamp{font-size:12px;margin:6px 0}
 #cx-list article{border-top:1px solid var(--line);padding:13px 0;overflow-wrap:anywhere}
 #cx-list strong{flex:1;min-width:8em;font-size:15px}
 #cx-list .sub{margin-top:3px}
@@ -385,7 +390,7 @@ dialog#login .vpn-hint a{color:var(--pri);font-weight:600}
   <div id="oa-pick-b"></div>
   <div class="row" style="margin-top:12px"><button type="button" class="btn ghost" id="oa-pick-skip">先跳过</button><span class="sp"></span><button type="button" class="btn pri" id="oa-pick-ok" disabled>开始使用</button></div>
  </div>
- <div class="card"><div class="row"><h2 style="margin:0">通知 <span class="sub" id="oa-meta"></span></h2><span class="sp"></span><button class="btn" id="oa-ref" title="从学校拉取最新通知">⟳ 更新</button></div>
+ <div class="card"><div class="row"><h2 style="margin:0">通知 <span class="sub" id="oa-meta"></span></h2><span class="sp"></span><button class="btn" id="cx-inbox">学习通收件箱</button><button class="btn" id="oa-ref" title="从学校拉取最新通知">⟳ 更新</button></div>
   <div class="seg" id="oa-ch" style="margin:12px 0 0;overflow-x:auto" hidden></div>
   <div id="oa-manage" hidden></div>
   <div class="oaf" style="margin-top:12px"><input id="oa-kw" type="search" placeholder="搜索标题或发文单位（本地筛选）"><select id="oa-dept"><option value="">全部单位</option></select></div>
@@ -397,7 +402,7 @@ dialog#login .vpn-hint a{color:var(--pri);font-weight:600}
 </section>
 <section class="tab" id="t-sz">
  <div class="card" id="links"><h2>校园服务</h2>
- <div class="row" style="margin-bottom:14px"><div><b>学习通</b><div class="sub">作业、考试与未完成任务点</div></div><span class="sp"></span><button class="btn pri" id="cx-open">查看待办</button></div>
+ <div class="row" style="margin-bottom:14px"><div><b>学习通</b><div class="sub">作业、考试、任务点与收件箱</div></div><span class="sp"></span><button class="btn pri" id="cx-open">查看学习通</button></div>
  <div class="row links-toolbar"><button id="links-refresh" class="btn ghost" type="button">刷新</button><button id="links-check" class="btn ghost" type="button">验证教务</button></div><p id="links-state" class="links-caption" role="status"></p><div id="links-b"><p class="sub" style="margin:0">读取中…</p></div></div>
  <div class="card sl"><h2>账号</h2>
   <p class="sub" id="lginfo">登录后同步课表、成绩和考试。</p><div class="seg" role="group" aria-label="连接方式"><button type="button" data-login-mode="direct" class="on" aria-pressed="true">校园网直连</button><button type="button" data-login-mode="webvpn" aria-pressed="false">校外 WebVPN</button></div>
@@ -421,7 +426,7 @@ dialog#login .vpn-hint a{color:var(--pri);font-weight:600}
   <div class="srow flat"><span id="upd-s" role="status">版本 v<span id="upd-v"></span><span id="upd-m"></span></span><a class="btn pri" id="upd-go" href="#" target="_blank" rel="noopener noreferrer" hidden>前往下载</a><button type="button" class="btn ghost" id="upd-chk">检查更新</button></div>
   <details class="sub" id="upd-tech" hidden><summary>详细原因</summary><code id="upd-why" style="word-break:break-all"></code></details>
   <label class="srow flat"><span>自动检查新版本</span><input type="checkbox" id="upd-auto" checked></label>
-  <p class="sub sl-note">数据与隐私：学习通查询直连超星，登录状态与教务独立。可在学习通窗口内退出并清除本机记录。</p>
+  <p class="sub sl-note">数据与隐私：学习通直连超星，登录和查询结果与教务独立。仅登录或手动刷新时更新，退出学习通会清除本机学习通记录。</p>
  </div>
 </section>
 </main>
@@ -433,7 +438,7 @@ dialog#login .vpn-hint a{color:var(--pri);font-weight:600}
  </div>
  <div id="cx-login" hidden>
   <p id="cx-instructions">用学习通 App 扫码，在手机上确认登录。</p>
-  <label class="sub"><input type="checkbox" id="cx-remember"> 在本机加密保存登录状态</label>
+  <label class="sub"><input type="checkbox" id="cx-remember" checked> 在本机加密保存登录状态与查询结果</label>
   <button id="cx-phone" class="btn pri" hidden>手机号和密码登录</button>
   <button id="cx-start" class="btn pri">获取二维码</button>
   <img id="cx-img" width="192" height="192" alt="学习通登录二维码" hidden>
@@ -442,13 +447,14 @@ dialog#login .vpn-hint a{color:var(--pri);font-weight:600}
  <div id="cx-board" hidden>
   <p class="sub" id="cx-session"></p>
   <div class="seg" role="group" aria-label="学习通查询类型">
-   <button data-cx="work">作业</button><button data-cx="exam">考试</button><button data-cx="tasks">未完成任务点</button>
+   <button data-cx="work">作业</button><button data-cx="exam">考试</button><button data-cx="tasks">任务点</button><button data-cx="inbox">收件箱</button>
   </div>
   <div class="row">
    <input id="cx-search" type="search" placeholder="搜索标题或课程" aria-label="搜索标题或课程">
    <button id="cx-refresh" class="btn">刷新</button>
   </div>
-  <label id="cx-filter" class="sub"><input type="checkbox" id="cx-pending"> 只看待办</label>
+  <label id="cx-filter" class="sub"><input type="checkbox" id="cx-pending"> <span id="cx-filter-text">只看待办</span></label>
+  <p class="sub" id="cx-stamp"></p>
  </div>
  <p class="sub" id="cx-msg" role="status"></p>
  <div id="cx-list"></div>
@@ -1321,67 +1327,72 @@ $("#lgbtn").onclick=startLogin;
   q("img").removeAttribute("src");
   q("start").disabled=false;
  }
- function session(ready,saved){
+ function session(ready,saved,cached=false){
   q("login").hidden=ready;
-  q("board").hidden=q("logout").hidden=!ready;
-  q("session").textContent=ready?(saved?"已加密保存在本机":"仅本次运行有效，关闭服务后需重新扫码"):"";
+  q("board").hidden=q("logout").hidden=!(ready||cached);
+  q("session").textContent=!ready?"登录已失效，以下是上次保存的内容。":saved?"登录和查询结果已加密保存在本机":"仅保留本次运行的登录和查询结果";
+  q("refresh").hidden=!ready;
  }
  function fail(e){
-  if(e.payload?.expired){stop();clear();session(false)}
   message(e.message||"读取失败，请重试。",true);
  }
  function render(){
-  const term=q("search").value.trim().toLowerCase(), tasks=kind==="tasks";
+  const term=q("search").value.trim().toLowerCase(), tasks=kind==="tasks", inbox=kind==="inbox";
   const items=rows.filter(r=>(tasks||!q("pending").checked||r.pending)&&
-     [r.title,r.course].some(v=>String(v||"").toLowerCase().includes(term)));
+     [r.title,r.course,r.body].some(v=>String(v||"").toLowerCase().includes(term)));
   const summary=tasks?"未完成 "+items.reduce((n,r)=>n+r.count,0)+" 个任务点":items.length+" 条";
   message([note,summary,items.length?"":incomplete?"结果不完整":rows.length?"没有匹配项":"暂无记录"].filter(Boolean).join(" · "),incomplete);
-  q("list").innerHTML=items.map(r=>`<article><div class="row"><strong>${esc(r.title)}</strong>
-   <span class="cx-badge ${r.pending||tasks?"cx-todo":""}">${esc(tasks?"剩 "+r.count+" 个":r.status)}</span></div>
-   <div class="sub">${esc([r.course,r.info].filter(Boolean).join(" · "))}</div></article>`).join("");
+  q("list").innerHTML=items.map(r=>{
+   const header=`<div class="row"><strong>${esc(r.title)}</strong>
+    <span class="cx-badge ${r.pending||tasks?"cx-todo":""}">${esc(tasks?"剩 "+r.count+" 个":r.status)}</span></div>
+    <div class="sub">${esc([r.course,r.info].filter(Boolean).join(" · "))}</div>`;
+   return inbox?`<article><details><summary>${header}<span class="cx-read">查看正文</span></summary><div class="cx-body">${esc(r.body)}</div></details></article>`:
+    `<article>${header}</article>`;
+  }).join("");
  }
- async function load(next){
+ async function load(next,refresh=false){
   const run=++generation;
-  kind=next; clear();
+  clearTimeout(timer);
+  if(!refresh){clear();q("stamp").textContent=""}
+  kind=next;
   buttons.forEach(b=>{
    const on=b.dataset.cx===kind;
    b.classList.toggle("on",on);b.setAttribute("aria-pressed",String(on));
   });
   q("filter").hidden=kind==="tasks";
+  q("filter-text").textContent=kind==="inbox"?"只看未读":"只看待办";
+  q("search").placeholder=kind==="inbox"?"搜索标题、发件人或正文":"搜索标题或课程";
   q("refresh").disabled=true;
-  q("search").disabled=q("pending").disabled=true;
-  message("正在读取学习通…");
-  try{
-   if(kind==="tasks"){
-    const courses=await call("courses");
+  if(!refresh)q("search").disabled=q("pending").disabled=true;
+  message(refresh?"正在更新…":"正在读取本机记录…");
+  async function read(action){
+   if(run!==generation)return;
+   try{
+    const res=await call(action,{section:kind});
     if(run!==generation)return;
-    const failed=[];
-    for(const [i,c] of courses.items.entries()){
-     if(run!==generation)return;
-     message("正在查询 "+(i+1)+"/"+courses.items.length+" · "+c.name);
-     try{
-      const data=await call("tasks",{id:c.id});
-      if(run!==generation)return;
-      rows.push(...data.items);
-      if(data.partial)failed.push(c.name);
-     }catch(e){
-      if(e.payload?.expired)throw e;
-      failed.push(c.name);
+    session(res.ready,res.saved,res.cached);
+    const data=res.data;
+    if(data){
+     q("stamp").textContent="上次更新 "+new Date(data.updated*1000).toLocaleString("zh-CN",{hour12:false})+
+       (kind==="inbox"?" · 本地查看不回传已读":"");
+     if(!res.progress||!rows.length){
+      rows=data.items;incomplete=!!(res.failure||data.warning);
+      note=[res.failure?res.failure+"，保留上次结果":"",data.warning,data.note].filter(Boolean).join(" · ");
+      q("search").disabled=q("pending").disabled=false;
+      render();
      }
+    }else{
+     q("stamp").textContent="";
+     rows=[];q("list").innerHTML="";
+     message(res.failure||"暂无本机记录，请手动刷新。",!!res.failure);
     }
-    if(run!==generation)return;
-    incomplete=!!(courses.skipped||failed.length);
-    note=incomplete?"部分课程未能完整读取："+[...failed,courses.skipped?courses.skipped+" 门缺少课程信息":""].filter(Boolean).join("、"):
-        "已查 "+courses.items.length+" 门课";
-   }else{
-    const data=await call(kind);
-    if(run!==generation)return;
-    rows=data.items;note=data.warning||"";incomplete=!!note;
-   }
-   q("search").disabled=q("pending").disabled=false;
-   render();
-  }catch(e){if(run===generation)fail(e)}
-  finally{if(run===generation)q("refresh").disabled=false}
+    if(res.progress){
+     message(res.progress);
+     timer=setTimeout(()=>read("snapshot"),1000);
+    }else q("refresh").disabled=false;
+   }catch(e){if(run===generation){q("refresh").disabled=false;fail(e)}}
+  }
+  await read(refresh?"refresh":"snapshot");
  }
  async function poll(run){
   if(run!==generation)return;
@@ -1414,8 +1425,8 @@ $("#lgbtn").onclick=startLogin;
   try{
    const state=await call("state");
    if(run!==generation)return;
-   session(state.ready,state.saved);
-   if(state.ready)await load(kind);
+   session(state.ready,state.saved,state.cached);
+   if(state.ready||state.cached)await load(kind);
    else message("登录已取消，可重新登录或扫码。");
   }catch(e){if(run===generation)fail(e)}
  });
@@ -1441,13 +1452,13 @@ $("#lgbtn").onclick=startLogin;
   try{
    const state=await call("state");
    if(run!==generation)return;
-   session(state.ready,state.saved);
-   if(state.ready)await load(kind);
+   session(state.ready,state.saved,state.cached);
+   if(state.ready||state.cached)await load(kind);
    else message("仅连接超星官方站点，和吉大教务分开登录。");
   }catch(e){if(run===generation){session(false);fail(e)}}
  }
  buttons.forEach(b=>b.onclick=()=>load(b.dataset.cx));
- q("refresh").onclick=()=>load(kind);
+ q("refresh").onclick=()=>load(kind,true);
  q("pending").onchange=q("search").oninput=render;
  q("logout").onclick=async()=>{
   stop();clear();
@@ -1462,6 +1473,7 @@ $("#lgbtn").onclick=startLogin;
  dialog.addEventListener("close",()=>{stop();clear();message("");session(false)});
  q("open").onclick=()=>open("work");
  q("exams").onclick=()=>open("exam");
+ q("inbox").onclick=()=>open("inbox");
 })();
 </script></body></html>
 """

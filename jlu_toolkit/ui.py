@@ -1188,6 +1188,8 @@ def make_handler(store: Store, login: Optional[LoginFlow] = None, token: Optiona
     class H(BaseHTTPRequestHandler):
         server_version = "SuperJLU-UI"
         auth_token = token
+        # 原生层直接调用，避免在 HTTP 路由中接收登录会话。
+        chaoxing_login = staticmethod(chaoxing.finish_android_login)
 
         def log_message(self, fmt, *args):  # 安静
             pass

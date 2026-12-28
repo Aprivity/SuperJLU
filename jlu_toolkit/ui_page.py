@@ -286,7 +286,9 @@ dialog#login .vpn-hint a{color:var(--pri);font-weight:600}
 #cx .seg button{flex:auto;padding-inline:5px;font-size:13px}
 #cx-login{text-align:center;padding:4px 6px}
 #cx-img{display:block;margin:auto;background:white;padding:8px;border-radius:12px;max-width:100%;object-fit:contain}
-#cx-start{display:block;margin:12px auto 0}
+#cx-start,#cx-phone{display:block;margin:12px auto 0}
+#cx-phone{padding:10px 24px}
+#cx-qr-hint{margin:8px auto 10px;max-width:30em}
 #cx-search{flex:1;min-width:0;width:120px}
 #cx-filter{display:inline-block;margin-top:10px}
 #cx-msg{overflow-wrap:anywhere}
@@ -430,11 +432,12 @@ dialog#login .vpn-hint a{color:var(--pri);font-weight:600}
   <button class="btn ghost" id="cx-close">关闭</button>
  </div>
  <div id="cx-login" hidden>
-  <p>用学习通 App 扫码，在手机上确认登录。</p>
-  <img id="cx-img" width="192" height="192" alt="学习通登录二维码" hidden>
-  <p class="sub">若在同一部手机上操作，可截图后在学习通「扫一扫」里从相册识别。请勿分享二维码。</p>
+  <p id="cx-instructions">用学习通 App 扫码，在手机上确认登录。</p>
   <label class="sub"><input type="checkbox" id="cx-remember"> 在本机加密保存登录状态</label>
+  <button id="cx-phone" class="btn pri" hidden>手机号和密码登录</button>
   <button id="cx-start" class="btn pri">获取二维码</button>
+  <img id="cx-img" width="192" height="192" alt="学习通登录二维码" hidden>
+  <p class="sub" id="cx-qr-hint" hidden>用学习通「扫一扫」确认。同一部手机可尝试截图后从相册识别，请勿分享二维码。</p>
  </div>
  <div id="cx-board" hidden>
   <p class="sub" id="cx-session"></p>
@@ -1289,6 +1292,13 @@ $("#lgbtn").onclick=startLogin;
  const call=(action,body={})=>api("/api/chaoxing/"+action,body);
  const buttons=dialog.querySelectorAll("[data-cx]");
  let generation=0, flow="", timer, kind="work", rows=[], note="", incomplete=false;
+ let phoneRun=null;
+ const phone=typeof window!=="undefined" && typeof window.SuperJLU?.loginChaoxing==="function";
+ q("phone").hidden=!phone;
+ if(phone){
+  q("instructions").textContent="在超星官方页面输入手机号和密码。若提示验证码，请在该页完成，再点「完成登录」。";
+  q("start").className="btn ghost";
+ }
  function message(text,error=false){
   q("msg").textContent=text;
   q("msg").dataset.error=String(error);
@@ -1304,7 +1314,9 @@ $("#lgbtn").onclick=startLogin;
   ++generation;
   clearTimeout(timer);
   if(flow)call("cancel",{flow}).catch(()=>{});
-  flow="";
+  flow="";phoneRun=null;
+  q("phone").disabled=false;
+  q("qr-hint").hidden=true;
   q("img").hidden=true;
   q("img").removeAttribute("src");
   q("start").disabled=false;
@@ -1383,6 +1395,30 @@ $("#lgbtn").onclick=startLogin;
    timer=setTimeout(()=>poll(run),2000);
   }catch(e){if(run===generation){stop();fail(e)}}
  }
+ q("phone").onclick=()=>{
+  if(!phone)return;
+  stop();phoneRun=generation;
+  q("start").disabled=q("phone").disabled=true;
+  message("请在超星官方页面完成登录。");
+  try{window.SuperJLU.loginChaoxing(q("remember").checked)}
+  catch(e){stop();message("无法打开超星登录页，请改用扫码。",true)}
+ };
+ dialog.addEventListener("learningClosed",async event=>{
+  if(phoneRun!==generation)return;
+  stop();
+  const run=generation;
+  if(!event.detail){
+   message("当前系统 WebView 不支持独立登录窗口，请更新 WebView 或改用扫码。",true);
+   return;
+  }
+  try{
+   const state=await call("state");
+   if(run!==generation)return;
+   session(state.ready,state.saved);
+   if(state.ready)await load(kind);
+   else message("登录已取消，可重新登录或扫码。");
+  }catch(e){if(run===generation)fail(e)}
+ });
  q("start").onclick=async()=>{
   stop();
   const run=generation;
@@ -1391,7 +1427,7 @@ $("#lgbtn").onclick=startLogin;
    const data=await call("start",{remember:q("remember").checked});
    if(run!==generation){call("cancel",{flow:data.flow}).catch(()=>{});return}
    flow=data.flow;
-   q("img").src="/api/chaoxing/qr/"+flow;q("img").hidden=false;
+   q("img").src="/api/chaoxing/qr/"+flow;q("img").hidden=false;q("qr-hint").hidden=false;
    q("start").textContent="更换二维码";q("start").disabled=false;
    message("等待扫码…");timer=setTimeout(()=>poll(run),2000);
   }catch(e){if(run===generation){stop();fail(e)}}
@@ -1400,7 +1436,7 @@ $("#lgbtn").onclick=startLogin;
   kind=next;clear();stop();
   const run=generation;
   q("login").hidden=q("board").hidden=q("logout").hidden=true;
-  q("start").textContent="获取二维码";
+  q("start").textContent=phone?"改用扫码登录":"获取二维码";
   message("正在检查本机登录状态…");dialog.showModal();
   try{
    const state=await call("state");
@@ -1419,7 +1455,7 @@ $("#lgbtn").onclick=startLogin;
   q("board").hidden=true;message("正在退出…");
   try{
    await call("logout");
-   if(run===generation){session(false);q("start").textContent="获取二维码";message("已清除本机学习通登录状态。")}
+   if(run===generation){session(false);q("start").textContent=phone?"改用扫码登录":"获取二维码";message("已清除本机学习通登录状态。")}
   }catch(e){if(run===generation)fail(e)}
  };
  q("close").onclick=()=>dialog.close();

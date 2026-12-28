@@ -12,7 +12,7 @@ class PageError(Exception):
 
 class SignedOut(PageError):
     def __init__(self):
-        super().__init__("学习通登录已失效，请重新扫码。")
+        super().__init__("学习通登录已失效，请重新登录。")
 
 
 class Element:

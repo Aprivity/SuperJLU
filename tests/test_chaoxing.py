@@ -222,3 +222,65 @@ def test_exam_supplement_and_redaction(monkeypatch):
     assert "_id" not in str(data) and "examId" not in str(data)
     monkeypatch.setattr(client, "read", lambda url: mobile)
     assert client.exams()["warning"]
+
+
+def test_phone_session_validated_and_scoped(service, monkeypatch, tmp_path):
+    monkeypatch.setattr(secure_store, "_get_key", lambda create: b"k" * 32)
+    host_a = "_uid=123; vc3=api; password=never; sms=never; superjlu_t=never"
+    result = service.finish_android_login(host_a, "_uid=123; vc3=site", "_uid=123; vc3=list", True)
+    assert result == "ready"
+    assert service.request("state", {})["ready"]
+    assert all("never" not in c.value and c.secure for c in service.client.jar)
+    for url, expected in [(cx.MOOC, "api"), (cx.MIDDLE, "site"), (cx.CATALOG, "list")]:
+        req = Request(url)
+        service.client.jar.add_cookie_header(req)
+        assert "vc3=" + expected in req.get_header("Cookie")
+    for url in (cx.PASSPORT, "https://example.invalid/", "http://mooc1.chaoxing.com/"):
+        req = Request(url)
+        service.client.jar.add_cookie_header(req)
+        assert not req.has_header("Cookie")
+    if service.saved:
+        assert cx.Chaoxing(tmp_path).request("state", {})["ready"]
+    assert service.request("logout", {})["ok"]
+    assert not service.secret.exists()
+
+
+@pytest.mark.parametrize("api,site", [
+    ("", ""), ("_uid=0", ""), ("_uid=123", "_uid=456"),
+    ("_uid=12\r\nX-Injected: bad", ""), ("_uid=foo", ""), ("", "_uid=12"),
+])
+def test_phone_rejects_incomplete_or_mixed_sessions(service, api, site):
+    assert service.finish_android_login(api, site, "", False) == "verify"
+    assert not service.request("state", {})["ready"]
+
+
+def test_phone_challenge_does_not_replace_working_session(service, monkeypatch):
+    login(service)
+    monkeypatch.setattr(cx.Client, "data", lambda *a: {"result": False, "channelList": []})
+    assert service.finish_android_login("_uid=123", "", "", False) == "verify"
+    assert service.client.uid() == "567890"
+    def offline(*args):
+        raise TimeoutError("sensitive")
+    monkeypatch.setattr(cx.Client, "data", offline)
+    assert service.finish_android_login("_uid=123", "", "", False) == "retry"
+    assert service.client.uid() == "567890"
+
+
+def test_phone_native_only(service, tmp_path):
+    import importlib.util
+    from pathlib import Path
+    from types import SimpleNamespace
+    root = Path(__file__).resolve().parents[1] / "android/app/src/main"
+    path = root / "python/jlu_android.py"
+    spec = importlib.util.spec_from_file_location("jlu_android", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    handler = ui.make_handler(ui.Store(tmp_path), token="test")
+    assert module.finish_chaoxing_login("_uid=12", "", "", False) == "retry"
+    module._httpd = SimpleNamespace(RequestHandlerClass=handler)
+    assert module.finish_chaoxing_login("_uid=12", "", "", False) == "ready"
+    assert not service.request("finish_android_login", {"api": "_uid=12"})["ok"]
+    source = (root / "java/cn/superjlu/app/ChaoxingLogin.java").read_text(encoding="utf-8")
+    assert "addJavascriptInterface" not in source and "evaluateJavascript" not in source
+    assert "CookieManager.getInstance" not in source and "setProfile(web, PROFILE)" in source
+    assert "FLAG_SECURE" in source and "onReceivedSslError" not in source

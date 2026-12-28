@@ -43,6 +43,7 @@ public class MainActivity extends Activity {
     private WebView web;
     private TranscriptChromeClient chrome;
     private BrowserPicker browsers;
+    private ChaoxingLogin learningLogin;
     private final Handler main = new Handler(Looper.getMainLooper());
     /** 前台时每 15 分钟调一次 POST /api/session/keepalive；退到后台停止。 */
     static final long KEEPALIVE_MS = 15 * 60 * 1000L;
@@ -324,7 +325,33 @@ public class MainActivity extends Activity {
         }
     }
 
+    private boolean localUiVisible() {
+        return !isFinishing() && !isDestroyed() && baseUrl != null && web.getUrl() != null
+                && web.getUrl().startsWith(baseUrl);
+    }
+
+    private void learningLoginClosed(boolean supported) {
+        learningLogin = null;
+        if (!localUiVisible()) return;
+        // 只通知本机面板重新检查登录状态，不把凭据交给网页。
+        web.evaluateJavascript("document.getElementById('cx').dispatchEvent("
+                + "new CustomEvent('learningClosed',{detail:" + supported + "}))", null);
+    }
+
     public final class PageBridge {
+        @JavascriptInterface public void loginChaoxing(boolean remember) {
+            main.post(() -> {
+                if (!localUiVisible() || learningLogin != null) return;
+                learningLogin = new ChaoxingLogin(MainActivity.this, remember, () -> learningLoginClosed(true));
+                try {
+                    if (learningLogin.show()) return;
+                } catch (RuntimeException unsupported) {
+                    learningLogin.close();
+                }
+                learningLoginClosed(false);
+            });
+        }
+
         /** 本机版本号（APK versionName），供「版本」卡片兜底显示。 */
         @JavascriptInterface public String appVersion() { return MainActivity.appVersion(MainActivity.this); }
 
@@ -476,6 +503,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (learningLogin != null) learningLogin.close();
         if (chrome != null) chrome.cancel();
         if (browsers != null) browsers.close();
         super.onDestroy();

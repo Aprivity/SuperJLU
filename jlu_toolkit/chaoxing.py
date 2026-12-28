@@ -1,4 +1,4 @@
-"""学习通扫码登录和只读查询。独立 CookieJar，不使用教务凭据或 WebVPN。"""
+"""学习通扫码、Android 官方网页登录和只读查询。独立 CookieJar，不使用教务凭据或 WebVPN。"""
 from __future__ import annotations
 
 import json
@@ -6,6 +6,7 @@ import secrets
 import threading
 import time
 from http.cookiejar import Cookie, CookieJar
+from http.cookies import SimpleCookie
 from urllib.error import HTTPError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, HTTPCookieProcessor, Request, build_opener
@@ -17,6 +18,7 @@ from .chaoxing_pages import (PageError, SignedOut, chapters, fields, parse_cours
 PASSPORT = "https://passport2.chaoxing.com"
 LOGIN = PASSPORT + "/login?fid=-1&refer=https%3A%2F%2Fi.chaoxing.com"
 MOOC = "https://mooc1-api.chaoxing.com"
+COURSES = MOOC + "/mycourse/backclazzdata?view=json&mcode="
 MIDDLE = "https://mooc1.chaoxing.com/visit/stucoursemiddle"
 CATALOG = "https://mooc2-ans.chaoxing.com/mooc2-ans/mycourse/studentcourse"
 LISTS = {"work": MOOC + "/work/stu-work", "exam": MOOC + "/exam-ans/exam/phone/examcode"}
@@ -190,6 +192,44 @@ class Chaoxing:
         self.attempted = True
         self.secret.delete()
 
+    def finish_android_login(self, api, web, catalog, remember):
+        """仅由应用内的原生登录窗口调用。按查询主机隔离会话，验证通过才替换旧会话。"""
+        client = Client()
+        try:
+            for url, header in ((MOOC, api), (MIDDLE, web), (CATALOG, catalog)):
+                host = urlsplit(url).hostname
+                if not header:
+                    continue
+                if len(header) > 32768 or "\r" in header or "\n" in header:
+                    return "verify"
+                for pair in header.split(";"):
+                    for name, part in SimpleCookie(pair.strip()).items():
+                        # 只接收学习通查询会话字段，不接收表单、账号或设备追踪字段。
+                        if name not in {"_uid", "UID", "uf", "vc", "vc3", "vt", "fid", "_d",
+                                        "lv", "xxtenc", "DSSTASH_LOG", "route", "JSESSIONID"}:
+                            continue
+                        client.jar.set_cookie(Cookie(
+                            0, name, part.coded_value, None, False, host, False, False,
+                            "/", True, True, None, True, None, None, {"HttpOnly": None}))
+            if not client.uid() or not any(c.domain == urlsplit(MOOC).hostname and
+                                            c.name == "_uid" and c.value == client.uid() for c in client.jar):
+                return "verify"
+            if len({c.value for c in client.jar if c.name == "_uid"}) != 1:
+                return "verify"
+            data = client.data(COURSES)
+            if not isinstance(data.get("channelList"), list) or data.get("result") is False:
+                return "verify"
+            with self.lock:
+                self._clear()
+                self.client, self.authorized = client, True
+                if remember:
+                    self._save()
+            return "ready"
+        except (PageError, ValueError):
+            return "verify"
+        except Exception:
+            return "retry"
+
     def _start(self, remember):
         self._clear()
         form = fields(read_page(self.client.read(LOGIN), login=True))
@@ -254,7 +294,7 @@ class Chaoxing:
         if action == "work":
             return {"items": parse_list(self.client.read(LISTS[action]), action)}
         if action == "courses":
-            courses, skipped = parse_courses(self.client.data(MOOC + "/mycourse/backclazzdata?view=json&mcode="))
+            courses, skipped = parse_courses(self.client.data(COURSES))
             self.courses = {secrets.token_hex(8): (key, name) for key, name in courses.items()}
             return {"items": [{"id": k, "name": v[1]} for k, v in self.courses.items()], "skipped": skipped}
         if action == "tasks" and body.get("id") in self.courses:
@@ -274,7 +314,7 @@ class Chaoxing:
             except PageError as exc:
                 return {"ok": False, "error": str(exc)}
             except secure_store.SecureStoreError:
-                return {"ok": False, "error": "无法解密上次登录记录，请重新扫码。"}
+                return {"ok": False, "error": "无法解密上次登录记录，请重新登录。"}
             except Exception:
                 # 不把请求 URL、二维码参数、Cookie 或原始响应发往浏览器。
                 return {"ok": False, "error": "学习通读取失败，请检查网络或稍后重试。"}

@@ -11,8 +11,19 @@ android {
         minSdk 24
         targetSdk 35
         versionCode((System.getenv("JLU_VERSION_CODE") ?: "10000") as int)
-        versionName(System.getenv("JLU_VERSION_NAME") ?: "1.2.7")
+        versionName(System.getenv("JLU_VERSION_NAME") ?: "1.3.4")
         ndk { abiFilters "arm64-v8a", "x86_64" }
+    }
+    buildTypes {
+        debug {
+            // 测试版单独安装，避免与原版签名冲突。CI 分发包关闭应用调试。
+            applicationIdSuffix ".aprivity.chaoxing"
+            versionNameSuffix "-cx.1"
+            if (System.getenv("GITHUB_ACTIONS") == "true") {
+                debuggable false
+                signingConfig signingConfigs.debug
+            }
+        }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -64,6 +75,31 @@ chaquopy {
             include "jlu_toolkit/**", "jlu_android.py"
             exclude "**/__pycache__/**"
             srcDir "src/main/python"
+        }
+    }
+}
+
+// 分发前确认签名、对齐、安装包标识，校验失败时不上传 APK。
+if (System.getenv("GITHUB_ACTIONS") == "true" && System.getenv("RUNNER_OS") == "Linux") {
+    tasks.matching { it.name == "assembleDebug" }.configureEach {
+        doLast {
+            def apk = project.layout.buildDirectory.file("outputs/apk/debug/app-debug.apk").get().asFile
+            def tools = new File(System.getenv("ANDROID_HOME"), "build-tools/35.0.0")
+            project.exec { commandLine new File(tools, "apksigner"), "verify", "--verbose", "--print-certs", apk }
+            project.exec { commandLine new File(tools, "zipalign"), "-c", "4", apk }
+            def info = new ByteArrayOutputStream()
+            project.exec {
+                commandLine new File(tools, "aapt"), "dump", "badging", apk
+                standardOutput = info
+            }
+            def manifest = info.toString("UTF-8")
+            if (!manifest.contains("package: name='cn.superjlu.app.aprivity.chaoxing'") ||
+                    manifest.contains("application-debuggable") || !manifest.contains("arm64-v8a")) {
+                throw new GradleException("学习通版 APK 标识、调试开关或架构异常")
+            }
+            manifest.readLines().findAll { it.startsWith("package:") || it.startsWith("native-code:") ||
+                    it.startsWith("application-label:") }.each { println it }
+            project.exec { commandLine "sha256sum", apk }
         }
     }
 }

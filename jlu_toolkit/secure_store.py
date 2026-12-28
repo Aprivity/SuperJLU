@@ -252,7 +252,7 @@ class SecretFile:
     def exists(self) -> bool:
         return self.enc_path.is_file() or self.plain_path.is_file()
 
-    def save(self, obj: Any) -> Path:
+    def save(self, obj: Any, *, require_encryption: bool = False) -> Path:
         self.dir.mkdir(parents=True, exist_ok=True)
         data = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         AESGCM = _aesgcm()
@@ -268,6 +268,8 @@ class SecretFile:
             if self.plain_path.is_file():
                 self.plain_path.unlink()
             return self.enc_path
+        if require_encryption:
+            raise SecureStoreError("本机加密存储不可用")
         if AESGCM is not None and _has_backend():
             _warn(f"钥匙串后端可用但取不到密钥（{last_error or '原因未知'}），本次以明文保存到 {self.plain_path}")
         else:

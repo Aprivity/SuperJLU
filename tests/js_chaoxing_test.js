@@ -1,0 +1,60 @@
+// 运行实际内联面板脚本，模拟延迟响应、扫码与本地退出，无网络访问。
+const fs=require("node:fs"), vm=require("node:vm"), assert=require("node:assert/strict");
+const page=fs.readFileSync("jlu_toolkit/ui_page.py","utf8");
+const script=page.match(/\(function chaoxingPanel\(\)\{[\s\S]*?\n\}\)\(\);/)[0];
+const controls=new Map();
+function $(id){
+ if(!controls.has(id))controls.set(id,{
+  dataset:{},classList:{toggle(){}},setAttribute(){},removeAttribute(k){delete this[k]},
+  addEventListener(k,f){this["on"+k]=f},showModal(){},close(){this.onclose()}
+ });
+ return controls.get(id);
+}
+const tabs=["work","exam","tasks"].map(cx=>({ ...$(cx),dataset:{cx} }));
+$("#cx").querySelectorAll=()=>tabs;
+let ready=false, timer, resolveExam;
+async function api(path,body){
+ switch(path.slice("/api/chaoxing/".length)){
+  case "state":return {ready};
+  case "start":return {flow:"abc"};
+  case "poll":assert.equal(body.flow,"abc");ready=true;return {state:"ready"};
+  case "work":return {items:[{title:"<img>",course:"数学",pending:true},{title:"已提交",pending:false}]};
+  case "exam":return new Promise(resolve=>resolveExam=resolve);
+  case "courses":return {items:[{id:"c1",name:"数学"},{id:"c2",name:"物理"}],skipped:0};
+  case "tasks":
+   if(body.id==="c2")throw new Error("timeout");
+   return {items:[{title:"极限",course:"数学",count:3}]};
+  case "logout":ready=false;return {};
+  default:throw new Error(path);
+ }
+}
+const context=vm.createContext({$,api,setTimeout:f=>{timer=f},clearTimeout:()=>{timer=null}});
+vm.runInContext(page.split("\n").find(l=>l.startsWith("const $=s=>")).split(", esc=")[1].replace(/^/,"var esc="),context);
+vm.runInContext(script,context);
+(async()=>{
+ await $("#cx-open").onclick();
+ assert.equal($("#cx-login").hidden,false);
+ await $("#cx-start").onclick();
+ assert.equal($("#cx-img").src,"/api/chaoxing/qr/abc");
+ await timer();
+ const list=$("#cx-list");
+ assert.match(list.innerHTML,/&lt;img&gt;/);
+ assert.doesNotMatch(list.innerHTML,/<img>/);
+ $("#cx-pending").checked=true;
+ $("#cx-pending").onchange();
+ assert.doesNotMatch(list.innerHTML,/已提交/);
+ const late=tabs[1].onclick();
+ await tabs[2].onclick();
+ resolveExam({items:[{title:"过期请求"}]});await late;
+ assert.match(list.innerHTML,/极限/);
+ assert.doesNotMatch(list.innerHTML,/过期请求/);
+ assert.match($("#cx-msg").textContent,/物理/);
+ assert.match($("#cx-msg").textContent,/3 个任务点/);
+ $("#cx-search").value="线性代数";$("#cx-search").oninput();
+ assert.equal(list.innerHTML,"");
+ await $("#cx-logout").onclick();
+ assert.equal(ready,false);assert.equal($("#cx-board").hidden,true);
+ $("#cx-close").onclick();
+ assert.equal($("#cx-msg").textContent,"");
+ console.log("js_chaoxing_test: ok");
+})().catch(e=>{console.error(e);process.exitCode=1});

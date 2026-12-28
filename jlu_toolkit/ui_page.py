@@ -280,6 +280,22 @@ dialog#login .vpn-hint a{color:var(--pri);font-weight:600}
 #oa-pick .cols label.on{border-color:var(--pri);background:var(--pri2);color:var(--pri);font-weight:600}
 #oa-manage{margin-top:10px}
 #oa-manage .row-acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+#cx{width:min(94vw,660px);padding:18px}
+#cx [hidden]{display:none}
+#cx h2{margin:0;font-size:19px}
+#cx .seg button{flex:auto;padding-inline:5px;font-size:13px}
+#cx-login{text-align:center;padding:4px 6px}
+#cx-img{display:block;margin:auto;background:white;padding:8px;border-radius:12px;max-width:100%;object-fit:contain}
+#cx-start{display:block;margin:12px auto 0}
+#cx-search{flex:1;min-width:0;width:120px}
+#cx-filter{display:inline-block;margin-top:10px}
+#cx-msg{overflow-wrap:anywhere}
+#cx-msg[data-error=true]{color:var(--bad)}
+#cx-list article{border-top:1px solid var(--line);padding:13px 0;overflow-wrap:anywhere}
+#cx-list strong{flex:1;min-width:8em;font-size:15px}
+#cx-list .sub{margin-top:3px}
+#cx-list .cx-badge{font-size:12px;padding:3px 10px;border-radius:999px;color:var(--sub);background:var(--card2)}
+#cx-list .cx-todo{color:var(--warn);background:var(--warn2)}
 </style></head>
 <body>
 <header><svg class="logo" viewBox="0 0 1024 1024" aria-hidden="true" focusable="false"><g transform="translate(0 1024) scale(.1 -.1)" fill="currentColor"><path d="M4735 10230 c-3 -6 -50 -10 -105 -10 -55 0 -102 -4 -105 -10 -3 -5 -37 -10 -75 -10 -38 0 -72 -4 -75 -10 -3 -5 -32 -10 -65 -10 -40 0 -59 -4 -63 -14 -3 -8 -23 -14 -53 -14 -26 -1 -52 -6 -58 -12 -5 -5 -32 -10 -58 -10 -26 0 -48 -4 -48 -10 0 -5 -18 -10 -39 -10 -22 0 -43 -4 -46 -10 -3 -5 -24 -10 -46 -10 -21 0 -39 -4 -39 -10 0 -5 -13 -10 -30 -10 -16 0 -30 -4 -30 -10 0 -5 -18 -10 -39 -10 -22 0 -43 -4 -46 -10 -3 -5 -17 -10 -30 -10 -13 0 -27 -4 -30 -10 -3 -5 -20 -10 -36 -10 -17 0 -32 -6 -35 -15 -4 -8 -19 -15 -34 -15 -16 0 -32 -4 -35 -10 -3 -5 -15 -10 -25 -10 -11 0 -35 -9 -55 -20 -20 -11 -47 -20 -60 -20 -14 0 -25 -4 -25 -10 0 -5 -9 -10 -20 -10 -11 0 -20 -4 -20 -10 0 -5 -12 -10 -27 -11 -16 0 -41 -9 -58 -19 -59 -37 -88 -50 -112 -50 -12 0 -23 -4 -23 -10 0 -5 -9 -10 -20 -10 -11 0 -20 -4 -20 -10 0 -5 -9 -10 -20 -10 -11 0 -20 -4 -20 -10 0 -5 -6 -10 -12 -10 -22 0 -154 -69 -173 -90 -10 -11 -26 -20 -37 -20 -10 0 -18 -4 -18 -10 0 -5 -9 -10 -20 -10 -11 0 -20 -4 -20 -10 0 -5 -9 -10 -20 -10 -11 0 -20 -4 -20 -10 0 -5 -8 -10 -17 -10 -9 0 -25 -7 -35 -17 -19 -17 -49 -36 -83 -52 -12 -5 -27 -16 -34 -25 -7 -9 -19 -16 -26 -16 -6 0 -20 -9 -30 -20 -10 -11 -25 -20 -34 -20 -9 0 -23 -9 -31 -20 -8 -11 -20 -20 -27 -20 -6 0 -27 -16 -46 -35 -19 -19 -40 -35 -46 -35 -7 0 -26 -13 -41 -30 -15 -16 -34 -30 -42 -30 -8 0 -29 -16 -48 -35 -19 -19 -39 -35 -44 -35 -6 0 -31 -21 -57 -46 -26 -25 -57 -51 -69 -58 -60 -30 -57 -33 145 -236 104 -104 194 -190 200 -190 6 0 217 -207 470 -460 253 -253 465 -460 472 -460 6 0 293 -281 637 -625 343 -344 629 -625 635 -625 6 0 454 -443 996 -985 542 -542 990 -985 995 -985 17 0 170 -156 170 -173 0 -9 7 -17 16 -17 9 0 283 -268 611 -595 327 -327 600 -595 606 -595 7 0 262 -250 567 -555 311 -311 563 -555 572 -555 10 0 18 7 18 16 0 9 14 29 30 44 17 15 30 35 30 43 0 8 16 29 35 46 19 17 35 37 35 46 0 8 9 20 20 27 11 7 20 18 20 24 0 17 29 70 45 84 8 7 15 20 15 29 0 9 9 22 19 28 20 13 51 67 51 90 0 7 5 13 10 13 6 0 10 8 10 18 0 10 9 24 20 32 11 8 20 19 20 26 0 13 42 98 60 119 7 8 9 15 5 15 -5 0 -2 8 6 18 22 27 39 60 39 77 0 8 5 15 10 15 6 0 10 9 10 20 0 11 5 20 10 20 6 0 10 9 10 20 0 11 5 20 10 20 6 0 10 6 10 13 0 15 41 99 59 120 6 8 9 21 6 29 -3 8 1 21 10 28 8 7 15 21 15 31 0 11 5 19 10 19 6 0 10 14 10 30 0 17 5 30 10 30 6 0 10 9 10 19 0 11 5 23 10 26 6 3 10 17 10 30 0 13 5 27 10 30 6 3 10 19 10 36 0 16 5 29 10 29 6 0 10 13 10 29 0 16 7 34 15 41 9 7 13 21 10 30 -3 9 1 23 10 30 8 7 15 27 15 46 0 18 5 36 10 39 6 3 10 19 10 36 0 16 5 29 10 29 6 0 10 18 10 40 0 26 -5 40 -13 40 -7 0 -48 34 -90 75 -43 41 -82 75 -87 75 -5 0 -59 50 -120 110 -61 61 -115 110 -121 110 -6 0 -62 52 -125 115 -63 63 -120 115 -127 115 -7 0 -55 43 -107 95 -52 52 -99 95 -105 95 -6 0 -60 50 -120 110 -60 61 -114 110 -120 110 -6 0 -53 43 -105 95 -52 52 -99 95 -105 95 -6 0 -57 47 -115 105 -58 58 -109 105 -115 105 -6 0 -50 38 -97 85 -48 47 -91 85 -97 85 -5 0 -48 38 -95 85 -47 47 -91 85 -98 85 -6 0 -44 34 -84 75 -40 41 -78 75 -86 75 -7 0 -51 39 -97 85 -46 47 -89 85 -95 85 -6 0 -49 38 -96 85 -47 47 -89 85 -95 85 -6 0 -40 29 -75 65 -35 36 -69 65 -75 65 -6 0 -48 38 -95 85 -47 47 -89 85 -95 85 -6 0 -44 34 -85 75 -41 41 -80 75 -86 75 -7 0 -51 38 -98 85 -47 47 -90 85 -96 85 -7 0 -40 29 -75 65 -35 36 -69 65 -76 65 -7 0 -50 38 -95 85 -46 47 -89 85 -96 85 -7 0 -51 38 -98 85 -47 47 -89 85 -95 85 -6 0 -40 29 -75 65 -35 36 -69 65 -75 65 -6 0 -44 34 -85 75 -41 41 -79 75 -85 75 -6 0 -48 38 -95 85 -47 47 -90 85 -97 85 -7 0 -45 34 -84 75 -40 41 -78 75 -86 75 -8 0 -42 29 -77 65 -34 36 -68 65 -75 65 -6 0 -41 29 -77 65 -36 36 -70 65 -75 65 -5 0 -37 27 -71 60 -35 33 -68 60 -73 60 -6 0 -40 29 -75 65 -35 36 -69 65 -75 65 -6 0 -35 25 -65 55 -30 30 -59 55 -65 55 -12 1 -105 88 -105 99 0 5 24 9 52 10 29 0 54 5 56 11 2 6 53 10 127 10 72 0 126 4 130 10 4 6 75 10 180 10 105 0 176 -4 180 -10 4 -6 57 -10 125 -10 68 0 121 -4 125 -10 3 -5 37 -10 74 -10 49 0 72 -4 81 -15 8 -10 31 -15 71 -15 33 0 59 -4 59 -10 0 -5 22 -10 49 -10 28 0 53 -4 56 -10 3 -5 24 -10 46 -10 21 0 39 -4 39 -10 0 -5 13 -10 29 -10 17 0 33 -4 36 -10 3 -5 21 -10 40 -10 19 0 37 -4 40 -10 3 -5 24 -10 45 -10 21 0 42 -4 45 -10 3 -5 17 -10 30 -10 13 0 26 -4 30 -9 8 -14 65 -41 86 -41 10 0 21 -4 24 -10 3 -5 19 -10 36 -10 16 0 29 -4 29 -10 0 -5 9 -10 20 -10 11 0 20 -4 20 -10 0 -5 9 -10 19 -10 11 0 23 -4 26 -10 3 -5 14 -10 24 -10 20 0 118 -47 127 -61 3 -5 14 -9 25 -9 10 0 19 -4 19 -10 0 -5 9 -10 20 -10 11 0 20 -4 20 -10 0 -5 6 -10 13 -10 18 0 75 -28 82 -41 4 -5 25 -18 48 -28 24 -11 51 -29 61 -40 11 -12 24 -21 31 -21 7 0 20 -9 30 -20 10 -11 25 -20 34 -20 9 0 23 -9 31 -20 8 -11 22 -20 32 -20 10 0 18 -4 18 -9 0 -5 16 -16 35 -25 20 -10 41 -26 48 -37 6 -10 19 -19 27 -19 9 0 34 -18 55 -40 21 -22 44 -40 50 -40 6 0 35 -25 65 -55 30 -30 59 -55 65 -55 5 0 255 -245 555 -545 300 -300 550 -545 555 -545 6 0 78 -67 160 -150 82 -82 155 -150 162 -150 6 0 68 -56 137 -125 68 -69 129 -125 136 -125 6 0 74 -63 150 -140 76 -77 144 -140 150 -140 7 0 75 -63 152 -140 77 -77 145 -140 152 -140 7 0 50 -38 95 -85 46 -47 85 -85 87 -85 2 0 4 72 4 160 0 100 -4 160 -10 160 -6 0 -10 50 -10 130 0 80 -4 130 -10 130 -6 0 -10 33 -10 79 0 44 -4 83 -10 86 -5 3 -10 32 -10 64 0 38 -5 63 -14 70 -9 8 -12 24 -9 49 4 27 1 42 -11 51 -11 9 -16 30 -16 62 0 26 -4 51 -10 54 -5 3 -10 21 -10 40 0 19 -4 37 -10 40 -5 3 -10 24 -10 46 0 21 -4 39 -10 39 -5 0 -10 18 -10 39 0 22 -4 43 -10 46 -5 3 -10 24 -10 46 0 21 -4 39 -10 39 -5 0 -10 13 -10 29 0 17 -4 33 -10 36 -5 3 -10 21 -10 39 0 19 -7 39 -16 47 -8 7 -13 21 -11 31 3 10 -1 25 -9 32 -8 8 -14 26 -14 40 0 14 -4 26 -10 26 -5 0 -10 11 -10 25 0 13 -9 40 -20 60 -11 20 -20 47 -20 60 0 14 -4 25 -10 25 -5 0 -10 14 -10 30 0 17 -4 30 -10 30 -5 0 -10 8 -10 19 0 10 -7 24 -15 31 -9 7 -13 21 -10 31 3 9 1 20 -4 23 -13 8 -41 65 -41 83 0 7 -4 13 -10 13 -5 0 -10 9 -10 20 0 11 -4 20 -10 20 -5 0 -10 9 -10 20 0 11 -4 20 -10 20 -5 0 -10 9 -10 20 0 11 -4 20 -10 20 -5 0 -10 8 -11 18 0 9 -9 31 -19 47 -32 52 -70 128 -70 142 0 7 -4 13 -10 13 -5 0 -10 9 -10 20 0 11 -4 20 -10 20 -5 0 -10 8 -10 18 0 10 -9 24 -20 32 -11 8 -20 19 -20 26 0 17 -29 70 -46 85 -8 7 -24 31 -34 54 -10 23 -26 48 -35 55 -8 7 -15 20 -15 29 0 9 -9 22 -20 29 -11 7 -20 19 -20 28 0 9 -11 25 -25 36 -14 11 -25 26 -25 35 0 8 -14 28 -30 43 -16 15 -30 33 -30 40 0 6 -13 25 -30 43 -16 18 -30 37 -30 43 0 7 -16 26 -35 43 -19 17 -35 36 -35 44 0 7 -18 31 -40 52 -22 21 -40 44 -40 50 0 6 -45 55 -100 110 -55 55 -100 104 -100 110 0 13 -222 235 -235 235 -6 0 -48 38 -95 85 -47 47 -89 85 -95 85 -6 0 -29 18 -50 40 -21 22 -44 40 -50 40 -6 0 -26 16 -45 35 -19 19 -39 35 -44 35 -6 0 -25 14 -43 30 -18 17 -38 30 -45 30 -7 0 -26 16 -43 35 -16 19 -37 35 -45 35 -9 0 -22 9 -30 20 -8 11 -21 20 -30 20 -9 0 -22 9 -30 20 -8 11 -22 20 -31 20 -9 0 -22 7 -29 15 -7 9 -32 25 -55 35 -23 10 -47 26 -54 34 -15 18 -68 46 -88 46 -7 0 -13 5 -13 10 0 6 -8 10 -18 10 -10 0 -24 9 -32 20 -8 11 -21 20 -30 21 -8 0 -28 9 -45 19 -50 31 -169 90 -183 90 -6 0 -12 5 -12 10 0 6 -9 10 -20 10 -11 0 -20 5 -20 10 0 6 -9 10 -20 10 -11 0 -20 5 -20 10 0 6 -9 10 -19 10 -11 0 -23 5 -26 10 -3 6 -17 10 -30 10 -13 0 -26 4 -29 9 -10 16 -109 61 -133 61 -13 0 -23 5 -23 10 0 6 -11 10 -25 10 -13 0 -40 9 -60 20 -20 11 -44 20 -55 20 -10 0 -22 5 -25 10 -3 6 -19 10 -35 10 -15 0 -30 7 -34 15 -3 9 -18 15 -35 15 -16 0 -33 5 -36 10 -3 6 -17 10 -30 10 -13 0 -27 5 -30 10 -3 6 -17 10 -30 10 -13 0 -27 5 -30 10 -3 6 -24 10 -46 10 -21 0 -39 5 -39 10 0 6 -18 10 -39 10 -22 0 -43 5 -46 10 -3 6 -24 10 -46 10 -21 0 -39 5 -39 10 0 6 -22 10 -48 10 -26 0 -53 5 -58 10 -6 6 -32 11 -58 12 -30 0 -50 6 -53 14 -3 9 -22 14 -53 14 -27 0 -52 5 -55 10 -3 6 -42 10 -85 10 -43 0 -82 5 -85 10 -3 6 -50 10 -105 10 -55 0 -102 4 -105 10 -4 6 -143 10 -385 10 -242 0 -381 -4 -385 -10z M1177 8252 c-15 -15 -27 -34 -27 -41 0 -7 -13 -26 -30 -41 -16 -15 -30 -34 -30 -42 0 -7 -9 -20 -20 -28 -11 -8 -20 -22 -20 -31 0 -10 -11 -26 -25 -37 -14 -11 -25 -26 -25 -34 0 -8 -9 -23 -20 -33 -11 -10 -20 -24 -20 -30 0 -7 -7 -18 -15 -25 -9 -7 -24 -32 -35 -54 -10 -23 -28 -50 -39 -60 -12 -11 -21 -27 -21 -38 0 -10 -4 -18 -10 -18 -5 0 -10 -8 -10 -18 0 -10 -9 -24 -20 -32 -11 -8 -20 -22 -20 -32 0 -10 -4 -18 -10 -18 -5 0 -10 -6 -10 -13 0 -14 -38 -90 -70 -142 -10 -16 -19 -38 -19 -47 -1 -10 -5 -18 -11 -18 -5 0 -10 -9 -10 -20 0 -11 -4 -20 -10 -20 -5 0 -10 -9 -10 -20 0 -11 -4 -20 -10 -20 -5 0 -10 -9 -10 -20 0 -11 -4 -20 -10 -20 -5 0 -10 -8 -10 -19 0 -10 -6 -24 -14 -31 -8 -6 -12 -18 -9 -26 3 -8 -1 -22 -8 -32 -26 -32 -39 -62 -39 -87 0 -14 -4 -25 -10 -25 -5 0 -10 -9 -10 -20 0 -11 -4 -20 -10 -20 -5 0 -10 -9 -10 -20 0 -11 -4 -20 -10 -20 -5 0 -10 -13 -10 -29 0 -17 -4 -33 -10 -36 -5 -3 -10 -19 -10 -36 0 -16 -4 -29 -10 -29 -5 0 -10 -12 -10 -26 0 -14 -7 -32 -15 -40 -8 -8 -12 -21 -8 -30 3 -8 -2 -23 -12 -34 -10 -11 -15 -26 -12 -34 3 -8 -1 -20 -9 -26 -8 -7 -14 -30 -14 -51 0 -22 -4 -39 -10 -39 -5 0 -10 -13 -10 -30 0 -16 -4 -30 -10 -30 -5 0 -10 -18 -10 -39 0 -22 -4 -43 -10 -46 -5 -3 -10 -24 -10 -46 0 -21 -4 -39 -10 -39 -5 0 -10 -18 -10 -39 0 -22 -4 -43 -10 -46 -5 -3 -10 -32 -10 -64 0 -42 -5 -62 -16 -72 -12 -9 -15 -24 -11 -51 3 -25 0 -41 -9 -49 -8 -7 -14 -31 -14 -60 0 -27 -4 -49 -10 -49 -6 0 -10 -35 -10 -85 0 -50 -4 -85 -10 -85 -6 0 -10 -45 -10 -114 0 -66 -4 -117 -10 -121 -14 -8 -14 -725 0 -725 6 0 10 -45 10 -114 0 -66 4 -117 10 -121 6 -3 10 -42 10 -85 0 -43 5 -82 10 -85 6 -3 10 -33 10 -65 0 -36 5 -60 12 -62 7 -3 11 -24 9 -59 -1 -40 2 -59 14 -69 10 -8 15 -29 15 -61 0 -27 5 -49 10 -49 6 0 10 -18 10 -39 0 -22 4 -43 10 -46 5 -3 10 -24 10 -46 0 -21 5 -39 10 -39 6 0 10 -18 10 -39 0 -22 5 -43 10 -46 6 -3 10 -17 10 -30 0 -13 5 -27 10 -30 6 -3 10 -22 10 -41 0 -20 7 -42 15 -50 8 -8 12 -21 8 -30 -3 -8 2 -23 11 -33 9 -10 14 -25 11 -33 -3 -8 1 -21 10 -28 8 -7 15 -23 15 -36 0 -12 4 -26 10 -29 6 -3 10 -15 10 -26 0 -10 5 -19 10 -19 6 0 10 -13 10 -30 0 -22 5 -30 18 -30 18 0 76 52 72 65 -1 4 25 36 59 71 34 36 61 69 61 74 0 5 29 38 65 74 36 35 65 70 65 76 0 7 29 41 65 76 36 35 65 69 65 75 0 6 29 41 65 77 36 36 65 70 65 76 0 7 22 34 50 61 28 27 50 54 50 60 0 6 29 40 65 75 36 35 65 69 65 75 0 6 29 40 65 75 36 35 65 70 65 76 0 7 29 40 65 75 36 34 65 69 65 77 0 8 29 42 65 76 36 34 65 67 65 74 0 7 27 40 60 72 33 32 60 65 60 72 0 8 18 32 40 53 l40 39 16 -22 c8 -12 21 -22 28 -22 7 0 38 -25 69 -55 30 -30 61 -55 67 -55 7 0 31 -20 54 -45 24 -25 48 -45 55 -45 7 0 34 -22 61 -50 27 -27 55 -50 63 -50 8 0 38 -25 66 -55 29 -30 58 -55 64 -55 7 0 37 -25 67 -55 30 -30 59 -55 65 -55 6 0 29 -18 50 -40 21 -22 44 -40 50 -40 6 0 35 -25 65 -55 30 -30 59 -55 65 -55 6 0 34 -23 63 -50 29 -28 56 -50 61 -50 5 0 34 -25 65 -55 30 -30 60 -55 66 -55 7 0 32 -20 57 -45 24 -25 49 -45 55 -45 5 0 27 -18 48 -40 21 -22 45 -40 52 -40 8 0 34 -20 58 -45 24 -25 49 -45 55 -45 6 0 33 -23 60 -50 27 -28 54 -50 60 -50 6 0 31 -20 55 -45 24 -25 49 -45 55 -45 6 0 24 -13 40 -30 16 -17 35 -30 43 -30 8 0 32 -20 54 -45 22 -25 47 -45 55 -45 8 0 32 -18 53 -40 21 -22 45 -40 53 -40 7 0 31 -20 53 -45 21 -24 46 -45 54 -45 9 0 34 -18 55 -40 21 -22 44 -40 50 -40 6 0 31 -20 55 -45 24 -25 49 -45 55 -45 6 0 24 -13 40 -30 16 -16 34 -30 40 -30 6 0 31 -20 55 -45 24 -25 50 -45 58 -45 8 0 27 -13 42 -30 15 -16 33 -30 39 -30 6 0 31 -20 54 -45 24 -25 49 -45 56 -45 7 0 26 -13 41 -30 15 -16 35 -30 43 -30 8 0 33 -20 56 -45 23 -25 47 -45 54 -45 7 0 31 -18 52 -40 21 -22 44 -40 50 -40 6 0 31 -20 55 -45 24 -25 49 -45 55 -45 6 0 29 -18 50 -40 21 -22 44 -40 50 -40 6 0 31 -20 55 -45 24 -25 50 -45 58 -45 8 0 27 -13 42 -30 15 -16 33 -30 39 -30 7 0 31 -20 55 -45 25 -25 49 -45 55 -45 6 0 34 -22 63 -50 29 -27 57 -50 63 -50 6 0 31 -20 55 -45 24 -25 49 -45 55 -45 14 0 72 -60 59 -61 -5 -1 -23 0 -40 1 -17 0 -36 -5 -42 -13 -7 -8 -34 -15 -69 -16 -32 -1 -59 -6 -61 -11 -2 -6 -81 -10 -198 -10 -137 0 -200 -4 -215 -13 -17 -9 -23 -9 -26 1 -3 9 -43 12 -153 12 -86 0 -150 4 -152 10 -1 5 -33 10 -70 11 -43 1 -72 7 -79 15 -7 9 -33 14 -70 14 -32 0 -61 5 -64 10 -3 6 -28 10 -56 10 -27 0 -49 5 -49 10 0 6 -22 10 -49 10 -28 0 -53 5 -56 10 -3 6 -17 10 -30 10 -13 0 -27 5 -30 10 -3 6 -24 10 -46 10 -21 0 -39 5 -39 10 0 6 -9 10 -19 10 -11 0 -23 5 -26 10 -3 6 -21 10 -40 10 -19 0 -36 4 -40 9 -9 16 -66 41 -92 41 -12 0 -23 5 -23 10 0 6 -11 10 -24 10 -13 0 -50 14 -81 30 -31 17 -68 30 -81 30 -13 0 -24 5 -24 10 0 6 -9 10 -20 10 -11 0 -20 5 -20 10 0 6 -9 10 -20 10 -11 0 -23 7 -26 15 -4 8 -15 15 -25 15 -10 0 -19 5 -19 10 0 6 -8 10 -19 10 -10 0 -24 7 -31 15 -7 8 -40 29 -74 45 -34 16 -70 38 -81 50 -10 11 -23 20 -30 20 -7 0 -20 9 -30 20 -10 11 -25 20 -34 20 -9 0 -23 9 -31 20 -8 11 -22 20 -32 20 -10 0 -18 4 -18 9 0 5 -15 16 -32 24 -18 9 -46 29 -62 46 -17 17 -35 31 -41 31 -6 0 -24 13 -40 30 -16 17 -34 30 -40 30 -6 0 -33 23 -60 51 -28 28 -58 54 -67 58 -23 9 -388 372 -388 386 0 6 -25 35 -55 65 -30 29 -52 56 -50 59 8 7 -27 41 -42 41 -17 0 -403 -384 -403 -400 0 -7 -83 -95 -185 -196 -102 -101 -185 -189 -185 -195 0 -7 -65 -77 -145 -157 -80 -80 -145 -150 -145 -157 0 -6 -11 -22 -25 -35 -25 -24 -33 -50 -15 -50 6 0 10 -7 10 -15 0 -8 20 -35 45 -59 25 -25 45 -50 45 -56 0 -6 25 -36 55 -66 30 -31 55 -60 55 -66 0 -5 43 -53 95 -106 52 -53 95 -101 95 -107 0 -14 132 -145 146 -145 6 0 58 -47 116 -105 58 -58 110 -105 116 -105 6 0 31 -20 55 -45 25 -25 50 -45 56 -45 6 0 30 -18 52 -40 23 -22 47 -40 54 -40 6 0 29 -20 51 -45 21 -24 46 -45 55 -45 8 0 28 -14 44 -30 16 -17 34 -30 40 -30 6 0 22 -11 35 -25 13 -14 29 -25 35 -25 7 0 20 -9 30 -20 10 -11 23 -20 30 -20 7 0 20 -9 30 -20 10 -11 26 -20 37 -20 10 0 18 -4 18 -10 0 -5 7 -10 16 -10 9 0 27 -11 40 -25 13 -14 30 -25 39 -25 8 0 15 -4 15 -10 0 -5 8 -10 19 -10 10 0 24 -7 31 -15 7 -8 49 -33 94 -55 46 -22 91 -49 101 -60 10 -11 26 -20 37 -20 10 0 18 -4 18 -10 0 -5 9 -10 20 -10 11 0 20 -4 20 -10 0 -5 9 -10 20 -10 11 0 20 -4 20 -10 0 -5 7 -10 15 -10 8 0 30 -9 50 -20 20 -11 42 -20 49 -20 17 0 74 -28 81 -41 4 -5 15 -9 26 -9 10 0 19 -4 19 -10 0 -5 14 -10 30 -10 17 0 30 -4 30 -10 0 -5 9 -10 19 -10 11 0 23 -4 26 -10 3 -5 17 -10 30 -10 13 0 27 -5 30 -10 3 -6 15 -10 26 -10 10 0 19 -4 19 -10 0 -5 14 -10 30 -10 17 0 30 -4 30 -10 0 -5 13 -10 29 -10 16 0 34 -7 41 -15 7 -9 19 -14 26 -11 6 2 20 -2 31 -9 10 -8 28 -15 40 -15 12 0 25 -4 28 -10 3 -5 19 -10 36 -10 16 0 29 -4 29 -10 0 -5 18 -10 39 -10 22 0 43 -4 46 -10 3 -5 19 -10 36 -10 16 0 29 -4 29 -10 0 -5 18 -10 39 -10 22 0 43 -4 46 -10 3 -5 26 -10 50 -10 24 0 47 -5 50 -10 3 -6 28 -10 54 -10 31 0 53 -5 61 -15 8 -10 31 -15 71 -15 33 0 59 -4 59 -10 0 -6 30 -10 69 -10 39 0 73 -5 76 -10 3 -6 42 -10 85 -10 43 0 82 -5 85 -10 8 -14 815 -14 815 0 0 6 36 10 89 10 50 0 93 5 96 10 3 6 37 10 75 10 38 0 72 5 75 10 3 6 32 10 64 10 37 0 63 5 70 13 6 8 30 14 53 15 23 1 47 7 52 12 6 6 27 10 48 10 21 0 38 5 38 10 0 6 18 10 39 10 22 0 43 5 46 10 3 6 24 10 46 10 21 0 39 5 39 10 0 6 14 10 30 10 17 0 30 5 30 10 0 6 18 10 39 10 22 0 43 5 46 10 3 6 17 10 30 10 13 0 27 5 30 10 3 6 20 10 36 10 17 0 32 6 35 15 4 8 19 15 34 15 16 0 32 5 35 10 3 5 17 10 30 10 13 0 27 5 30 10 3 5 19 10 36 10 16 0 29 5 29 10 0 6 9 10 20 10 11 0 20 5 20 10 0 6 12 10 28 11 15 0 50 14 77 29 104 59 150 80 172 80 13 0 23 5 23 10 0 6 9 10 20 10 11 0 20 5 20 10 0 6 6 10 13 10 18 0 75 28 83 41 3 6 16 15 27 20 12 5 36 18 52 28 17 11 38 20 48 20 9 1 17 6 17 11 0 6 9 10 20 10 11 0 20 5 20 10 0 6 9 10 20 10 11 0 20 5 20 10 0 6 8 10 18 10 11 0 27 9 37 20 10 11 23 20 30 20 6 0 22 11 35 25 13 14 29 25 35 25 7 0 20 9 30 20 10 11 23 20 30 20 7 0 20 9 30 20 10 11 25 20 34 20 9 0 23 9 31 20 8 11 20 20 27 20 8 0 29 16 47 35 19 19 40 35 46 35 6 0 29 18 50 40 21 22 45 40 53 40 8 0 29 16 46 35 17 19 36 35 43 35 8 0 43 29 78 65 35 36 70 65 77 65 7 0 13 7 13 15 0 16 -1775 1795 -1792 1795 -6 0 -346 335 -756 745 -410 410 -750 745 -756 745 -6 0 -286 275 -621 610 -335 336 -614 610 -620 610 -6 0 -255 245 -555 545 -300 300 -549 545 -555 545 -6 0 -244 234 -530 520 -286 286 -526 520 -532 520 -15 0 -82 70 -83 85 0 14 -72 85 -85 85 -5 0 -64 54 -130 120 l-121 120 -27 -28z"/></g></svg><h1><span class="ttl">SuperJLU</span><small class="sub" style="font-weight:500">吉大人的一站式服务</small> <small id="upd"></small></h1>
@@ -357,7 +373,8 @@ dialog#login .vpn-hint a{color:var(--pri);font-weight:600}
  <p class="sub" id="rinfo" style="margin:8px 0 0">需要已保存会话；结果实时来自教务，自动翻页取全。</p></div>
  <div class="banner err room-error" id="room-error" role="alert" hidden><div><b>查询未成功</b><p class="sub" id="room-error-message"></p></div><button class="btn" id="room-switch-login" type="button">检查登录方式</button></div>
  <div class="card room-results" id="rres" tabindex="-1" aria-label="空教室查询结果" hidden></div></section>
-<section class="tab" id="t-ks"><div class="card"><h2>考试倒计时</h2><div id="exams"></div></div></section>
+<section class="tab" id="t-ks"><div class="card"><h2>考试倒计时</h2><div id="exams"></div></div>
+ <div class="card row"><b>学习通考试</b><span class="sp"></span><button class="btn" id="cx-exams">查看考试</button></div></section>
 <section class="tab" id="t-oa">
  <div id="oa-list-v">
  <div class="card" id="oa-pick" hidden>
@@ -377,7 +394,9 @@ dialog#login .vpn-hint a{color:var(--pri);font-weight:600}
  <div id="oa-detail-v" hidden></div>
 </section>
 <section class="tab" id="t-sz">
- <div class="card" id="links"><h2>校园服务</h2><div class="row links-toolbar"><button id="links-refresh" class="btn ghost" type="button">刷新</button><button id="links-check" class="btn ghost" type="button">验证教务</button></div><p id="links-state" class="links-caption" role="status"></p><div id="links-b"><p class="sub" style="margin:0">读取中…</p></div></div>
+ <div class="card" id="links"><h2>校园服务</h2>
+ <div class="row" style="margin-bottom:14px"><div><b>学习通</b><div class="sub">作业、考试与未完成任务点</div></div><span class="sp"></span><button class="btn pri" id="cx-open">查看待办</button></div>
+ <div class="row links-toolbar"><button id="links-refresh" class="btn ghost" type="button">刷新</button><button id="links-check" class="btn ghost" type="button">验证教务</button></div><p id="links-state" class="links-caption" role="status"></p><div id="links-b"><p class="sub" style="margin:0">读取中…</p></div></div>
  <div class="card sl"><h2>账号</h2>
   <p class="sub" id="lginfo">登录后同步课表、成绩和考试。</p><div class="seg" role="group" aria-label="连接方式"><button type="button" data-login-mode="direct" class="on" aria-pressed="true">校园网直连</button><button type="button" data-login-mode="webvpn" aria-pressed="false">校外 WebVPN</button></div>
   <p class="sub" id="login-method-hint">连着校园网时选这个。</p><p class="sub device-net-hint" id="device-net-hint" role="status" hidden></p>
@@ -400,11 +419,37 @@ dialog#login .vpn-hint a{color:var(--pri);font-weight:600}
   <div class="srow flat"><span id="upd-s" role="status">版本 v<span id="upd-v"></span><span id="upd-m"></span></span><a class="btn pri" id="upd-go" href="#" target="_blank" rel="noopener noreferrer" hidden>前往下载</a><button type="button" class="btn ghost" id="upd-chk">检查更新</button></div>
   <details class="sub" id="upd-tech" hidden><summary>详细原因</summary><code id="upd-why" style="word-break:break-all"></code></details>
   <label class="srow flat"><span>自动检查新版本</span><input type="checkbox" id="upd-auto" checked></label>
-  <p class="sub sl-note">数据与隐私：所有数据只保存在本机，不会上传到任何服务器。</p>
+  <p class="sub sl-note">数据与隐私：学习通查询直连超星，登录状态与教务独立。可在学习通窗口内退出并清除本机记录。</p>
  </div>
 </section>
 </main>
 <nav><button class="on" data-t="kb"><b>▦</b>课表</button><button data-t="cj"><b>◎</b>成绩</button><button data-t="xy"><b>◔</b>学业</button><button data-t="js"><b>⌂</b>教室</button><button data-t="ks"><b>⏱</b>考试</button><button data-t="oa"><b>✉</b>通知</button><button data-t="sz"><b>☰</b>更多</button></nav>
+<dialog id="cx" class="grade-dialog" aria-labelledby="cx-title">
+ <div class="row"><h2 id="cx-title">学习通</h2><span class="sp"></span>
+  <button class="btn ghost" id="cx-logout" hidden>退出登录</button>
+  <button class="btn ghost" id="cx-close">关闭</button>
+ </div>
+ <div id="cx-login" hidden>
+  <p>用学习通 App 扫码，在手机上确认登录。</p>
+  <img id="cx-img" width="192" height="192" alt="学习通登录二维码" hidden>
+  <p class="sub">若在同一部手机上操作，可截图后在学习通「扫一扫」里从相册识别。请勿分享二维码。</p>
+  <label class="sub"><input type="checkbox" id="cx-remember"> 在本机加密保存登录状态</label>
+  <button id="cx-start" class="btn pri">获取二维码</button>
+ </div>
+ <div id="cx-board" hidden>
+  <p class="sub" id="cx-session"></p>
+  <div class="seg" role="group" aria-label="学习通查询类型">
+   <button data-cx="work">作业</button><button data-cx="exam">考试</button><button data-cx="tasks">未完成任务点</button>
+  </div>
+  <div class="row">
+   <input id="cx-search" type="search" placeholder="搜索标题或课程" aria-label="搜索标题或课程">
+   <button id="cx-refresh" class="btn">刷新</button>
+  </div>
+  <label id="cx-filter" class="sub"><input type="checkbox" id="cx-pending"> 只看待办</label>
+ </div>
+ <p class="sub" id="cx-msg" role="status"></p>
+ <div id="cx-list"></div>
+</dialog>
 <dialog id="login" aria-labelledby="lgt"><form method="dialog" id="lgf" autocomplete="on">
  <h2 id="lgt" style="margin:0 0 4px">登录统一身份认证</h2><p class="sub" id="lg-ug" style="margin:0 0 6px">目前仅支持本科生教务，研究生暂不支持。</p><p class="sub" id="lgok" style="margin:0 0 6px;color:var(--ok);font-weight:600" hidden>✓ SuperJLU 已登录，如需切换账号可直接修改</p><p class="sub device-net-hint" id="lg-device-net" role="status" style="margin:0 0 6px" hidden></p><p class="sub" style="margin:0">账号是邮箱前缀（不是学号）。登录状态加密保存在本机，下次打开不用重登。</p>
  <div id="lg1"><label for="lgu">账号</label><div id="lga" class="lga" hidden></div><input type="text" id="lgu" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="邮箱前缀">
@@ -1238,6 +1283,150 @@ $("#lg-resend").onclick=ev=>lgSubmit(ev,true);
 setInterval(()=>{if($("#login").open)lgResendView()},1000);
 async function startLogin(){await openLogin()}
 $("#lgbtn").onclick=startLogin;
+// 学习通。关闭、切换分类或退出后，忽略仍在途的旧响应。
+(function chaoxingPanel(){
+ const dialog=$("#cx"), q=id=>$("#cx-"+id);
+ const call=(action,body={})=>api("/api/chaoxing/"+action,body);
+ const buttons=dialog.querySelectorAll("[data-cx]");
+ let generation=0, flow="", timer, kind="work", rows=[], note="", incomplete=false;
+ function message(text,error=false){
+  q("msg").textContent=text;
+  q("msg").dataset.error=String(error);
+ }
+ function clear(){
+  rows=[]; note=""; incomplete=false;
+  q("list").innerHTML="";
+  q("search").value="";
+  q("pending").checked=false;
+  q("refresh").disabled=false;
+ }
+ function stop(){
+  ++generation;
+  clearTimeout(timer);
+  if(flow)call("cancel",{flow}).catch(()=>{});
+  flow="";
+  q("img").hidden=true;
+  q("img").removeAttribute("src");
+  q("start").disabled=false;
+ }
+ function session(ready,saved){
+  q("login").hidden=ready;
+  q("board").hidden=q("logout").hidden=!ready;
+  q("session").textContent=ready?(saved?"已加密保存在本机":"仅本次运行有效，关闭服务后需重新扫码"):"";
+ }
+ function fail(e){
+  if(e.payload?.expired){stop();clear();session(false)}
+  message(e.message||"读取失败，请重试。",true);
+ }
+ function render(){
+  const term=q("search").value.trim().toLowerCase(), tasks=kind==="tasks";
+  const items=rows.filter(r=>(tasks||!q("pending").checked||r.pending)&&
+     [r.title,r.course].some(v=>String(v||"").toLowerCase().includes(term)));
+  const summary=tasks?"未完成 "+items.reduce((n,r)=>n+r.count,0)+" 个任务点":items.length+" 条";
+  message([note,summary,items.length?"":incomplete?"结果不完整":rows.length?"没有匹配项":"暂无记录"].filter(Boolean).join(" · "),incomplete);
+  q("list").innerHTML=items.map(r=>`<article><div class="row"><strong>${esc(r.title)}</strong>
+   <span class="cx-badge ${r.pending||tasks?"cx-todo":""}">${esc(tasks?"剩 "+r.count+" 个":r.status)}</span></div>
+   <div class="sub">${esc([r.course,r.info].filter(Boolean).join(" · "))}</div></article>`).join("");
+ }
+ async function load(next){
+  const run=++generation;
+  kind=next; clear();
+  buttons.forEach(b=>{
+   const on=b.dataset.cx===kind;
+   b.classList.toggle("on",on);b.setAttribute("aria-pressed",String(on));
+  });
+  q("filter").hidden=kind==="tasks";
+  q("refresh").disabled=true;
+  q("search").disabled=q("pending").disabled=true;
+  message("正在读取学习通…");
+  try{
+   if(kind==="tasks"){
+    const courses=await call("courses");
+    if(run!==generation)return;
+    const failed=[];
+    for(const [i,c] of courses.items.entries()){
+     if(run!==generation)return;
+     message("正在查询 "+(i+1)+"/"+courses.items.length+" · "+c.name);
+     try{
+      const data=await call("tasks",{id:c.id});
+      if(run!==generation)return;
+      rows.push(...data.items);
+      if(data.partial)failed.push(c.name);
+     }catch(e){
+      if(e.payload?.expired)throw e;
+      failed.push(c.name);
+     }
+    }
+    if(run!==generation)return;
+    incomplete=!!(courses.skipped||failed.length);
+    note=incomplete?"部分课程未能完整读取："+[...failed,courses.skipped?courses.skipped+" 门缺少课程信息":""].filter(Boolean).join("、"):
+        "已查 "+courses.items.length+" 门课";
+   }else{
+    const data=await call(kind);
+    if(run!==generation)return;
+    rows=data.items;note=data.warning||"";incomplete=!!note;
+   }
+   q("search").disabled=q("pending").disabled=false;
+   render();
+  }catch(e){if(run===generation)fail(e)}
+  finally{if(run===generation)q("refresh").disabled=false}
+ }
+ async function poll(run){
+  if(run!==generation)return;
+  try{
+   const result=await call("poll",{flow});
+   if(run!==generation)return;
+   if(result.state==="ready"){
+    flow="";stop();session(true,result.saved);await load(kind);return;
+   }
+   message(result.state==="confirm"?"已扫码，请在学习通确认。":"等待扫码…");
+   timer=setTimeout(()=>poll(run),2000);
+  }catch(e){if(run===generation){stop();fail(e)}}
+ }
+ q("start").onclick=async()=>{
+  stop();
+  const run=generation;
+  q("start").disabled=true;message("正在获取二维码…");
+  try{
+   const data=await call("start",{remember:q("remember").checked});
+   if(run!==generation){call("cancel",{flow:data.flow}).catch(()=>{});return}
+   flow=data.flow;
+   q("img").src="/api/chaoxing/qr/"+flow;q("img").hidden=false;
+   q("start").textContent="更换二维码";q("start").disabled=false;
+   message("等待扫码…");timer=setTimeout(()=>poll(run),2000);
+  }catch(e){if(run===generation){stop();fail(e)}}
+ };
+ async function open(next){
+  kind=next;clear();stop();
+  const run=generation;
+  q("login").hidden=q("board").hidden=q("logout").hidden=true;
+  q("start").textContent="获取二维码";
+  message("正在检查本机登录状态…");dialog.showModal();
+  try{
+   const state=await call("state");
+   if(run!==generation)return;
+   session(state.ready,state.saved);
+   if(state.ready)await load(kind);
+   else message("仅连接超星官方站点，和吉大教务分开登录。");
+  }catch(e){if(run===generation){session(false);fail(e)}}
+ }
+ buttons.forEach(b=>b.onclick=()=>load(b.dataset.cx));
+ q("refresh").onclick=()=>load(kind);
+ q("pending").onchange=q("search").oninput=render;
+ q("logout").onclick=async()=>{
+  stop();clear();
+  const run=generation;
+  q("board").hidden=true;message("正在退出…");
+  try{
+   await call("logout");
+   if(run===generation){session(false);q("start").textContent="获取二维码";message("已清除本机学习通登录状态。")}
+  }catch(e){if(run===generation)fail(e)}
+ };
+ q("close").onclick=()=>dialog.close();
+ dialog.addEventListener("close",()=>{stop();clear();message("");session(false)});
+ q("open").onclick=()=>open("work");
+ q("exams").onclick=()=>open("exam");
+})();
 </script></body></html>
 """
 

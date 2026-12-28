@@ -1181,6 +1181,8 @@ def make_handler(store: Store, login: Optional[LoginFlow] = None, token: Optiona
     vpn_login = webvpn.login_flow()
     from .academic import Recalculator
     academic_job = Recalculator(store, _client)
+    from .chaoxing import Chaoxing
+    chaoxing = Chaoxing(jwxt.config_dir())
     token = token or load_or_create_token()
 
     class H(BaseHTTPRequestHandler):
@@ -1362,6 +1364,9 @@ def make_handler(store: Store, login: Optional[LoginFlow] = None, token: Optiona
                 data = resources.files("jlu_toolkit").joinpath("data", path[1:]).read_bytes()
                 ctype = "image/svg+xml" if path.endswith(".svg") else "image/x-icon"
                 return self._send(200, data, ctype)
+            if path.startswith("/api/chaoxing/qr/"):
+                png = chaoxing.image(path.rsplit("/", 1)[-1])
+                return self._send(200 if png else 404, png or b"", "image/png")
             if path == "/api/prefs":  # 界面偏好（主题等），落盘防止端口变化丢失
                 from . import ui_prefs
                 return self._json({"ok": True, "prefs": ui_prefs.load(store.root)})
@@ -1470,6 +1475,8 @@ def make_handler(store: Store, login: Optional[LoginFlow] = None, token: Optiona
                 return
             try:
                 body = self._body()
+                if self.path.startswith("/api/chaoxing/"):
+                    return self._json(chaoxing.request(self.path[len("/api/chaoxing/"):], body))
                 if self.path == "/api/prefs":
                     from . import ui_prefs
                     return self._json({"ok": True, "prefs": ui_prefs.update(store.root, body.get("set"), body.get("remove"))})

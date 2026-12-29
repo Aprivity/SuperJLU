@@ -146,26 +146,116 @@ def parse_list(html, kind):
     return result
 
 
+def _identifier(*values):
+    return next((str(v) for v in values if re.fullmatch(r"[1-9][0-9]{0,19}", str(v))), "")
+
+
 def parse_courses(data):
     channels = data.get("channelList")
-    if not isinstance(channels, list):
+    if not isinstance(channels, list) or data.get("result") is False:
         raise PageError("读取课程失败，请检查学习通登录状态。")
-    courses = {}
-    skipped = 0
+    courses, skipped = {}, 0
+    enrolled = set()
     for ch in channels:
-        content = ch.get("content") or {}
-        items = (content.get("course") or {}).get("data") or []
-        if not items and str(ch.get("cataid")) == "100000002":
+        if not isinstance(ch, dict):
             skipped += 1
+            continue
+        content = ch.get("content") or {}
+        if not isinstance(content, dict):
+            skipped += 1
+            continue
+        course = content.get("course")
+        items = course.get("data") if isinstance(course, dict) else None
+        if not isinstance(items, list) or not items:
+            if course or str(ch.get("cataid")) == "100000002":
+                skipped += 1
+            continue
         for item in items:
-            key = (str(item.get("id")), str(content.get("id") or ch.get("key")), str(ch.get("cpi")))
-            if not all(x.isascii() and x.isdigit() for x in key):
+            if not isinstance(item, dict):
                 skipped += 1
                 continue
-            courses[key] = str(item.get("name") or "未命名课程")
+            # 仅从链接提取数字标识，不跟随远端返回的 URL。
+            url = str(item.get("courseSquareUrl") or "")
+            ids = {k.lower(): v for k, v in re.findall(r"[?&](\w+)=([0-9]+)(?=&|$|#)", url)}
+            key = (_identifier(item.get("id"), ids.get("courseid")),
+                   _identifier(ch.get("key"), ids.get("classid"), content.get("id")),
+                   _identifier(ch.get("cpi"), content.get("cpi"), item.get("cpi"), ids.get("personid")))
+            if not all(key):
+                skipped += 1
+                continue
+            if key[:2] not in enrolled:
+                enrolled.add(key[:2])
+                courses[key] = str(item.get("name") or "未命名课程")
     if channels and not courses and not skipped:
         raise PageError("未识别课程数据，请在学习通核对。")
     return courses, skipped
+
+
+def _number(*values):
+    return next((int(v) for v in values if re.fullmatch(r"[0-9]{1,9}", str(v))), None)
+
+
+def pending_count(record):
+    if not isinstance(record, dict):
+        return None
+    left = _number(record.get("unfinishcount"), record.get("jobUnfinishedCount"),
+                   record.get("unfinishedCount"))
+    total = _number(record.get("totalcount"), record.get("jobcount"), record.get("jobCount"))
+    done = _number(record.get("finishcount"), record.get("finishtcount"), record.get("jobFinishCount"))
+    if left is not None:
+        if total and done is not None and left != total - done:
+            return None
+        return left
+    if total == 0 and not done:
+        return 0
+    if total is None or done is None or done > total:
+        return None
+    return total - done
+
+
+def course_totals(data):
+    records = data.get("jobArray")
+    if not isinstance(records, list) or data.get("status") is False:
+        return {}
+    totals = {}
+    for row in records:
+        if not isinstance(row, dict):
+            continue
+        key = _identifier(row.get("clazzId"))
+        count = pending_count(row)
+        if key and count is not None:
+            totals[key] = count if totals.get(key, count) == count else None
+    return totals
+
+
+def chapter_data(data, cid, clazz):
+    """移动端课程目录。不将课程总任务数误读成个人剩余数。"""
+    for group in data.get("data") or []:
+        if not isinstance(group, dict) or str(group.get("id", clazz)) != clazz:
+            continue
+        for course in (group.get("course") or {}).get("data") or []:
+            if not isinstance(course, dict) or str(course.get("id", cid)) != cid:
+                continue
+            rows = (course.get("knowledge") or {}).get("data")
+            if not isinstance(rows, list):
+                continue
+            if not rows and _number(course.get("jobcount")) == 0:
+                return {}, 0
+            parents = {_identifier(r.get("parentnodeid")) for r in rows if isinstance(r, dict)}
+            nodes = {}
+            for row in rows:
+                if not isinstance(row, dict) or not (node := _identifier(row.get("id"))):
+                    raise PageError("章节信息缺失")
+                if node in parents:
+                    continue
+                title = f"{row.get('label') or ''} {row.get('name') or '未命名章节'}".strip()
+                nodes[node] = title, pending_count(row)
+            if nodes:
+                if _number(course.get("jobcount")) and all(n == 0 for _, n in nodes.values()):
+                    # 总数非零但章节全报零时，仍需核实个人进度。
+                    nodes = {k: (t, None) for k, (t, _) in nodes.items()}
+                return nodes, None
+    raise PageError("未获取到课程目录")
 
 
 def chapters(page):
@@ -178,7 +268,10 @@ def chapters(page):
         num = section.first(cls="catalog_sbar").text()
         name = section.attrs.get("title") or section.first("a").text() or "未命名章节"
         badge = section.first(cls="catalog_points_yi").text()
-        remaining = int(badge) if badge.isdecimal() else None
+        remaining = _number(badge, section.first(cls="orangeNew").text())
+        tip = re.search(r"(\d+)\s*个待完成任务点", section.first(cls="bntHoverTips").text())
+        if tip and remaining is None:
+            remaining = _number(tip[1])
         if section.first(cls="icon_yiwanc").tag:
             remaining = 0
         if any(i.has("knowledgeJobCount") and i.attrs.get("value") == "0"
@@ -187,19 +280,11 @@ def chapters(page):
         nodes[match[1]] = ((num + " " + name).strip(), remaining)
     progress = re.search(r"已完成任务点\s*[:：]\s*(\d+)\s*/\s*(\d+)", page.text())
     total_left = int(progress[2]) - int(progress[1]) if progress else None
+    if total_left is not None and total_left < 0:
+        total_left = None
     if not nodes and total_left is None:
         raise PageError("未识别章节目录，无法判断任务点是否完成。")
     return nodes, total_left
-
-
-def pending_count(record):
-    total = record.get("totalcount", record.get("jobcount"))
-    done = record.get("finishcount", record.get("finishtcount"))
-    if str(total) == "0":
-        return 0
-    if not str(total).isdecimal() or not str(done).isdecimal() or int(done) > int(total):
-        return None
-    return int(total) - int(done)
 
 
 def _notice_text(value):

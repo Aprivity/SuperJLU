@@ -12,6 +12,7 @@ function $(id){
 }
 const tabs=["work","exam","tasks","inbox"].map(cx=>({ ...$(cx),dataset:{cx} }));
 $("#cx").querySelectorAll=()=>tabs;
+let taskResult;
 let ready=false, timer, resolveExam;
 const refreshed=[];
 async function api(path,body){
@@ -26,7 +27,7 @@ async function api(path,body){
    const reply=(items,warning="")=>({ready:true,data:{updated:1704067200,items,warning}});
    if(body.section==="work")return reply([{title:"<img>",course:"数学",pending:true},{title:"已提交",pending:false}]);
    if(body.section==="exam")return new Promise(resolve=>resolveExam=resolve);
-   if(body.section==="tasks")return reply([{title:"极限",course:"数学",count:3}],"物理");
+   if(body.section==="tasks")return taskResult||reply([{title:"极限",course:"数学",count:3}],"物理");
    if(body.section==="inbox")return reply([{title:"通知",body:"<script>考场变更</script>",pending:true,status:"未读"}]);
    throw new Error(body.section);
   }
@@ -59,7 +60,29 @@ vm.runInContext(script,context);
  assert.match($("#cx-msg").textContent,/3 个任务点/);
  $("#cx-search").value="线性代数";$("#cx-search").oninput();
  assert.equal(list.innerHTML,"");
+ const detail={course:"课<1>",reason:"进度缺失"};
+ taskResult={ready:true,data:{updated:1704067200,items:[],warning:"37 门待核实",issues:[detail],note:"已核实 2/39 门课"}};
+ await tabs[2].onclick();
+ const msg=$("#cx-msg"), issues=$("#cx-issues");
+ assert.match(msg.textContent,/未完成数量待核实/);
+ assert.doesNotMatch(msg.textContent,/0 个任务点|课<1>/);
+ assert.match(issues.innerHTML,/<details><summary>/);
+ assert.match(issues.innerHTML,/课&lt;1&gt;/);
+ taskResult.data.items=[{course:"历史",title:"旧课",count:6,cachedAt:1704067000},{course:"新",title:"新课",count:2}];
+ await tabs[2].onclick();
+ assert.match(msg.textContent,/已查到 2 个任务点/);
+ assert.match(list.innerHTML,/历史记录/);
+ taskResult.failure="未完整读取：课一、课二";
+ taskResult.data.warning="未完整读取：课一、课三";
+ await tabs[2].onclick();
+ assert.doesNotMatch(msg.textContent,/未完整读取|课一/);
+ assert.equal((issues.innerHTML.match(/课一/g)||[]).length,1);
+ taskResult={ready:true,data:{updated:1704067200,items:[]}};
+ await tabs[2].onclick();
+ assert.match(msg.textContent,/未完成 0 个任务点/);
+ assert.equal(issues.innerHTML,"");
  await tabs[3].onclick();
+ assert.equal(issues.innerHTML,"");
  assert.match(list.innerHTML,/考场变更/);
  assert.doesNotMatch(list.innerHTML,/<script>/);
  assert.match($("#cx-stamp").textContent,/上次更新/);

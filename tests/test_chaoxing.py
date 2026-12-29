@@ -68,13 +68,17 @@ def service(tmp_path, monkeypatch):
             return EXAM
         if "backclazzdata" in url:
             return json.dumps(COURSES)
+        if url.startswith(cx.SUMMARY):
+            return '{"jobArray":[]}'
+        if url.startswith(cx.CLASS):
+            return '{"data":[]}'
         if url.startswith(cx.MIDDLE):
             return '<input id="enc" value="access">'
         if url.startswith(cx.CATALOG):
             assert "enc=access" in url
             return CATALOG
         if "myjobsnodesmap" in url:
-            assert "nodes=20" in url and "userid=567890" in url
+            assert url == cx.NODE_MAP and kw["form"]["nodes"] == "20" and kw["form"]["userid"] == "567890"
             return '{"data":{"20":{"totalcount":5,"finishtcount":2}}}'
         raise AssertionError(url)
     monkeypatch.setattr(cx.Client, "read", read)
@@ -128,7 +132,8 @@ def test_partial_and_expiry(service, monkeypatch):
     original = service.client.data
     monkeypatch.setattr(service.client, "data", lambda url, **kw: {} if "myjobsnodesmap" in url else original(url, **kw))
     res = snapshot(service, "tasks", True)
-    assert res["failure"] and res["data"] == old
+    assert res["data"]["warning"] and res["data"]["items"][0]["count"] == 2
+    assert len(res["data"]["issues"]) == 1 and len(old["items"]) == 2
     monkeypatch.setattr(service.client, "read", lambda *a, **kw: '<title>用户登录</title>')
     res = snapshot(service, "exam", True)
     assert not res["ready"] and res["cached"] and len(res["data"]["items"]) == 3
@@ -412,3 +417,110 @@ def test_cancelled_relogin_keeps_previous_results(service):
     pending = service.request("start", {})
     service.request("cancel", pending)
     assert snapshot(service, "inbox")["data"] == before
+
+
+def course_list(n):
+    return {"channelList": [{"key": str(i), "content": {
+        "cpi": i + 100, "course": {"data": [{"id": 900 + i, "name": f"课{i}"}]}}}
+        for i in range(1, n + 1)]}
+
+
+def test_bulk_progress_with_missing_metadata_and_partial_refresh(service, monkeypatch, tmp_path):
+    from urllib.parse import parse_qs, urlsplit
+    pytest.importorskip("cryptography")
+    monkeypatch.setattr(secure_store, "_get_key", lambda create: b"k" * 32)
+    login(service, True)
+    courses = course_list(38)
+    courses["channelList"].append({"cataid": "100000002"})
+    available = {i: 0 for i in range(1, 39)}
+    available.update({1: 4, 2: 3})
+    calls = []
+
+    def data(url, **kw):
+        calls.append(url)
+        if url == cx.COURSES:
+            return courses
+        if url.startswith(cx.SUMMARY):
+            ids = parse_qs(urlsplit(url).query)["clazzPersonStr"][0].split(",")
+            assert len(ids) == 38 and ids[0] == "1_101"
+            return {"jobArray": [{"clazzId": i, "jobCount": 10, "jobFinishCount": 10 - n}
+                                 for i, n in available.items()]}
+        assert url.startswith(cx.CLASS)
+        raise TimeoutError("sensitive")
+
+    client = service.client
+    monkeypatch.setattr(client, "data", data)
+    monkeypatch.setattr(client, "read", lambda *a, **kw: '<title>不可用</title>')
+    result = snapshot(service, "tasks", True)["data"]
+    assert [i["count"] for i in result["items"]] == [4, 3]
+    assert "38/39" in result["note"] and len(calls) == 4
+    # 再刷新时已有一门完成，另一门读取失败，第三门出现新任务。
+    available.clear()
+    available.update({1: 0, 3: 7})
+    new = snapshot(service, "tasks", True)["data"]
+    assert "2/39" in new["note"] and "37 门" in new["warning"]
+    assert "课2" not in new["warning"] and "sensitive" not in str(new)
+    assert [(r["course"], r["count"], "cachedAt" in r) for r in new["items"]] == [
+        ("课3", 7, False), ("课2", 3, True)]
+    assert new["items"][1]["cachedAt"] == result["updated"]
+    assert snapshot(cx.Chaoxing(tmp_path), "tasks")["data"] == new
+    available.update({2: 0})
+    assert len(snapshot(service, "tasks", True)["data"]["items"]) == 1
+
+
+def test_mobile_leaves_post_and_class_match(monkeypatch):
+    client = cx.Client()
+    client.jar.set_cookie(cookie())
+    def data(url, **kw):
+        if url.startswith(cx.SUMMARY):
+            return {"jobArray": [{"clazzId": 2, "jobCount": 2, "jobFinishCount": 2}]}
+        if url.startswith(cx.CLASS):
+            assert "personid=101" in url and "?id=1&" in url
+            course = {"id": 901, "knowledge": {"data": [
+                {"id": 51, "jobUnfinishedCount": 8},
+                {"id": 52, "parentnodeid": 51, "name": "节甲", "jobcount": 6},
+                {"id": 53, "parentnodeid": 51, "name": "节乙", "jobcount": 2},
+            ]}}
+            return {"data": [{"id": 1, "course": {"data": [course]}}]}
+        assert url == cx.NODE_MAP
+        assert kw["form"]["nodes"] == "52,53" and kw["form"]["courseid"] == "901"
+        assert kw["form"]["userid"] == "567890" and kw["form"]["cpi"] == "101"
+        return {"52": {"totalcount": 6, "finishcount": 1}, "53": {"jobUnfinishedCount": 2}}
+    monkeypatch.setattr(client, "data", data)
+    result = client.fetch_section("tasks", lambda _: True, course_list(2))
+    assert not result["warning"]
+    assert [(r["title"], r["count"]) for r in result["items"]] == [("节甲", 5), ("节乙", 2)]
+
+
+@pytest.mark.parametrize(("row", "expected"), [
+    ({"totalcount": 0, "unfinishcount": "2"}, 2),
+    ({"jobCount": "18", "jobFinishCount": 18}, 0),
+    ({"jobCount": 7}, None), ({"finishcount": 2, "totalcount": 1}, None),
+    ({"jobUnfinishedCount": -1}, None), (None, None), ({}, None),
+])
+def test_pending_count(row, expected):
+    assert cx.pending_count(row) == expected
+
+
+def test_limit_stops_requests_but_keeps_known_totals(monkeypatch):
+    client = cx.Client()
+    calls = []
+    def data(url, **kw):
+        calls.append(url)
+        if url.startswith(cx.SUMMARY):
+            return {"jobArray": [{"clazzId": 1, "jobCount": 5, "jobFinishCount": 1}]}
+        raise cx.RateLimited()
+    monkeypatch.setattr(client, "data", data)
+    result = client.fetch_section("tasks", lambda _: True, course_list(6))
+    assert len(calls) == 2 and len(result["issues"]) == 5
+    assert result["items"][0]["count"] == 4 and "频繁" in result["issues"][0]["reason"]
+
+
+def test_course_total_prevents_double_count(monkeypatch):
+    client = cx.Client()
+    monkeypatch.setattr(client, "data", lambda *a, **kw: {"data": [
+        {"course": {"data": [{"knowledge": {"data": [
+            {"id": 1, "jobUnfinishedCount": 2}, {"id": 2, "jobUnfinishedCount": 4} ]}}]}}]})
+    for total in (3, 6, 8):
+        rows, error = client.tasks(("1", "2", "3"), total)
+        assert not error and sum(n for _, n in rows) == total

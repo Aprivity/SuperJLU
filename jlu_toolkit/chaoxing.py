@@ -12,7 +12,8 @@ from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, HTTPCookieProcessor, Request, build_opener
 
 from . import secure_store
-from .chaoxing_pages import (PageError, SignedOut, chapters, fields, parse_courses,
+from .chaoxing_pages import (PageError, SignedOut, chapter_data, chapters, course_totals,
+                             fields, parse_courses,
                              parse_exam_table, parse_inbox, parse_list, pending_count, read_page)
 
 PASSPORT = "https://passport2.chaoxing.com"
@@ -21,12 +22,24 @@ MOOC = "https://mooc1-api.chaoxing.com"
 COURSES = MOOC + "/mycourse/backclazzdata?view=json&mcode="
 MIDDLE = "https://mooc1.chaoxing.com/visit/stucoursemiddle"
 CATALOG = "https://mooc2-ans.chaoxing.com/mooc2-ans/mycourse/studentcourse"
+SUMMARY = "https://mooc2-ans.chaoxing.com/mooc2-ans/mycourse/stu-job-info"
+INTERACTION = "https://mooc2-ans.chaoxing.com/mooc2-ans/visit/interaction"
+CLASS = MOOC + "/gas/clazz"
+CHAPTER_FIELDS = ("id,course.fields(id,jobcount,knowledge.fields("
+                  "id,name,label,parentnodeid,jobcount,jobUnfinishedCount))")
+NODE_MAP = MOOC + "/job/myjobsnodesmap"
+READ_ERRORS = (OSError, ValueError, PageError, TypeError, AttributeError)
 LISTS = {"work": MOOC + "/work/stu-work", "exam": MOOC + "/exam-ans/exam/phone/examcode"}
 EXAM_TABLE = "https://mooc1.chaoxing.com/exam-ans/exam/test/examcode/examlist?edition=1&nohead=0&fid="
 INBOX = "https://notice.chaoxing.com/pc/notice/getNoticeList"
 SECTIONS = ("work", "inbox", "exam", "tasks")
 HOSTS = {"notice.chaoxing.com", "passport2.chaoxing.com", "mooc1-api.chaoxing.com", "mooc1.chaoxing.com",
          "mooc2-ans.chaoxing.com", "i.chaoxing.com", "passport.chaoxing.com"}
+
+
+class RateLimited(PageError):
+    def __init__(self):
+        super().__init__("学习通请求频繁，请稍后刷新。")
 
 
 class _Redirect(HTTPRedirectHandler):
@@ -65,7 +78,7 @@ class Client:
             if err.code == 401:
                 raise SignedOut() from None
             if err.code == 429:
-                raise PageError("学习通请求频繁，请稍后刷新。") from None
+                raise RateLimited() from None
             raise PageError("学习通暂时无法访问，请稍后再试。") from None
 
     def data(self, url, **kwargs):
@@ -111,23 +124,55 @@ class Client:
         if section == "inbox":
             return self.inbox()
         courses, skipped = parse_courses(course_data if course_data is not None else self.data(COURSES))
-        items, failed = [], []
+        totals, items, issues = {}, [], []
+        keys = list(courses)
+        limited = False
+        for index in range(0, len(keys), 40):
+            if not progress("正在读取课程进度…"):
+                return None
+            pairs = ",".join(f"{clazz}_{cpi}" for _, clazz, cpi in keys[index:index + 40])
+            try:
+                url = SUMMARY + "?" + urlencode({"clazzPersonStr": pairs})
+                totals.update(course_totals(self.data(url, referer=INTERACTION)))
+            except RateLimited:
+                limited = True
+                break
+            except READ_ERRORS:
+                # 汇总只覆盖部分课程，缺失不表示已完成。继续使用移动端查询。
+                break
+
         for index, (key, name) in enumerate(courses.items(), 1):
             if not progress(f"正在查询 {index}/{len(courses)} · {name}"):
                 return None
+            total = totals.get(key[1])
+            if total == 0:
+                continue
+            rows, reason = [], ""
             try:
-                result = self.tasks(key, name)
-                items.extend(result["items"])
-                if result["partial"]:
-                    failed.append(name)
+                if limited:
+                    raise RateLimited()
+                rows, reason = self.tasks(key, total)
+            except RateLimited:
+                limited, reason = True, "请求频繁，请稍后刷新"
             except SignedOut:
                 raise
-            except (OSError, ValueError, PageError, TypeError, AttributeError):
-                failed.append(name)
+            except READ_ERRORS:
+                reason = "课程目录暂时不可用"
+            if reason and total is not None:
+                rows, reason = [("课程剩余任务点", total)], ""
+            # 使用课程和班级标识匹配上次记录，避免同名课程串用。
+            ref = f"{key[0]}_{key[1]}"
+            items.extend(dict(course=name, title=t, count=n, ref=ref) for t, n in rows)
+            if reason:
+                issues.append(dict(course=name, reason=reason, ref=ref))
+        known = len(courses) - len(issues)
+        if not courses and not skipped:
+            raise PageError("未获取到课程，请在学习通核对。")
         if skipped:
-            failed.append(f"{skipped} 门课程信息缺失")
-        return {"items": items, "note": f"已查 {len(courses)} 门课",
-                "warning": "未完整读取：" + "、".join(failed) if failed else ""}
+            issues.append(dict(course=f"{skipped} 门课程", reason="缺少课程或班级信息"))
+        return {"items": items, "issues": issues,
+                "note": f"已核实 {known}/{len(courses) + skipped} 门课",
+                "warning": f"{len(courses) + skipped - known} 门待核实" if issues else ""}
 
     def exams(self):
         # 两个列表的覆盖范围不同。不以标题去重，避免把不同课程的同名考试合并。
@@ -151,42 +196,76 @@ class Client:
             raise PageError("两个考试列表均未能读取，请在学习通核对。")
         return {"items": items, "warning": failed[0] + "考试列表未能读取" if failed else ""}
 
-    def tasks(self, key, name):
-        cid, clazz, cpi = key
-        args = dict(courseid=cid, clazzid=clazz, cpi=cpi)
+    def _web_catalog(self, args):
         mid = MIDDLE + "?" + urlencode(dict(args, ismooc2=1, v=2))
-        tokens = fields(read_page(self.read(mid)))
+        page = read_page(self.read(mid))
+        if page.first(cls="chapter_item").tag:
+            return chapters(page)
+        tokens = fields(page)
         params = dict(args, ut="s", fromMiddle=1, mooc2=1,
                       enc=tokens.get("enc", ""), openc=tokens.get("openc", ""))
         url = CATALOG + "?" + urlencode(params)
-        nodes, total = chapters(read_page(self.read(url, referer=mid)))
-        missing = [k for k, (_, count) in nodes.items() if count is None]
+        return chapters(read_page(self.read(url, referer=mid)))
+
+    def tasks(self, key, total=None):
+        cid, clazz, cpi = key
+        args = dict(courseid=cid, clazzid=clazz, cpi=cpi)
+        query = dict(id=clazz, personid=cpi, view="json", fields=CHAPTER_FIELDS)
+        try:
+            nodes, page_total = chapter_data(self.data(CLASS + "?" + urlencode(query)), cid, clazz)
+        except (SignedOut, RateLimited):
+            raise
+        except READ_ERRORS:
+            if total is not None:
+                return [("课程剩余任务点", total)], ""
+            try:
+                nodes, page_total = self._web_catalog(args)
+            except SignedOut:
+                # 仅网页会话失效不能抹去仍有效的移动端会话。
+                return [], "网页目录需要重新登录"
+        if total is None:
+            total = page_total
         if total == 0 and not any(n for _, n in nodes.values()):
-            return {"items": [], "partial": False}
+            return [], ""
+        missing = [k for k, (_, count) in nodes.items() if count is None]
         for i in range(0, len(missing), 60):
             batch = missing[i:i + 60]
-            query = dict(args, nodes=",".join(batch), view="json", userid=self.uid(),
-                         time=int(time.time() * 1000))
+            form = dict(args, nodes=",".join(batch), view="json", userid=self.uid(),
+                        time=int(time.time() * 1000))
             try:
-                data = self.data(MOOC + "/job/myjobsnodesmap?" + urlencode(query), referer=url)
-            except SignedOut:
+                data = self.data(NODE_MAP, form=form, referer=MOOC + "/")
+            except (SignedOut, RateLimited):
                 raise
-            except (PageError, OSError, ValueError):
-                if total is None and all(n is None for _, n in nodes.values()):
-                    raise
+            except READ_ERRORS:
                 break
             counts = data.get("data") or data
+            if not isinstance(counts, dict):
+                break
             for k in batch:
-                nodes[k] = nodes[k][0], pending_count(counts.get(k) or {})
-        known = sum(n or 0 for _, n in nodes.values())
-        partial = any(n is None for _, n in nodes.values())
-        if total is not None and total != known:
-            # 页面总数可信，但部分章节缺失时，不能把总数和章节数一起累加。
+                nodes[k] = nodes[k][0], pending_count(counts.get(k))
+        rows = [(title, n) for title, n in nodes.values() if n]
+        known = sum(n for _, n in rows)
+        if total is not None:
+            if known > total:
+                # 目录含父节点汇总或进度冲突。不要把两个来源相加。
+                if total == 0:
+                    return [], "进度数据不一致"
+                return [("课程剩余任务点", total)], ""
             if total > known:
-                nodes["other"] = ("未定位到章节的任务点", total - known)
-            partial = True
-        return {"items": [dict(course=name, title=title, count=n) for title, n in nodes.values() if n],
-                "partial": partial}
+                rows.append(("其他未定位章节" if rows else "课程剩余任务点", total - known))
+            return rows, ""
+        partial = any(n is None for _, n in nodes.values())
+        return rows, "部分章节进度缺失" if partial else ""
+
+
+def _merge_tasks(result, previous):
+    """失败课程可保留旧条目，已核实的课程始终使用本次结果，包括零任务。"""
+    missing = {issue.get("ref") for issue in result["issues"]} - {None}
+    fresh = {item["ref"] for item in result["items"]}
+    retained = missing - fresh
+    for row in previous["items"]:
+        if row.get("ref") in retained:
+            result["items"].append(dict(row, cachedAt=row.get("cachedAt", previous["updated"])))
 
 
 class Chaoxing:
@@ -328,7 +407,9 @@ class Chaoxing:
                     course_data = None
                 self.progress.pop(key, None)
                 if result is not None:
-                    if result.get("warning") and key in self.snapshots:
+                    if key == "tasks" and key in self.snapshots:
+                        _merge_tasks(result, self.snapshots[key])
+                    if key != "tasks" and result.get("warning") and key in self.snapshots:
                         error = result["warning"]
                     else:
                         self.snapshots[key] = dict(result, updated=int(time.time()))

@@ -291,7 +291,9 @@ dialog#login .vpn-hint a{color:var(--pri);font-weight:600}
 #cx-qr-hint{margin:8px auto 10px;max-width:30em}
 #cx-search{flex:1;min-width:0;width:120px}
 #cx-filter{display:inline-block;margin-top:10px}
-#cx-msg{overflow-wrap:anywhere}
+#cx-msg,#cx-issues{overflow-wrap:anywhere}
+#cx-issues summary{color:var(--pri);cursor:pointer;padding:6px 0 12px}
+#cx-issues details div{padding:6px 0;border-top:1px solid var(--line)}
 #cx-msg[data-error=true]{color:var(--bad)}
 #cx-list summary{list-style:none;cursor:pointer}
 #cx-list .cx-read{font-size:12px;color:var(--pri)}
@@ -457,6 +459,7 @@ dialog#login .vpn-hint a{color:var(--pri);font-weight:600}
   <p class="sub" id="cx-stamp"></p>
  </div>
  <p class="sub" id="cx-msg" role="status"></p>
+ <div id="cx-issues" class="sub"></div>
  <div id="cx-list"></div>
 </dialog>
 <dialog id="login" aria-labelledby="lgt"><form method="dialog" id="lgf" autocomplete="on">
@@ -1311,7 +1314,7 @@ $("#lgbtn").onclick=startLogin;
  }
  function clear(){
   rows=[]; note=""; incomplete=false;
-  q("list").innerHTML="";
+  q("list").innerHTML=q("issues").innerHTML="";
   q("search").value="";
   q("pending").checked=false;
   q("refresh").disabled=false;
@@ -1340,12 +1343,22 @@ $("#lgbtn").onclick=startLogin;
   const term=q("search").value.trim().toLowerCase(), tasks=kind==="tasks", inbox=kind==="inbox";
   const items=rows.filter(r=>(tasks||!q("pending").checked||r.pending)&&
      [r.title,r.course,r.body].some(v=>String(v||"").toLowerCase().includes(term)));
-  const summary=tasks?"未完成 "+items.reduce((n,r)=>n+r.count,0)+" 个任务点":items.length+" 条";
-  message([note,summary,items.length?"":incomplete?"结果不完整":rows.length?"没有匹配项":"暂无记录"].filter(Boolean).join(" · "),incomplete);
+  let summary=items.length+" 条", empty=items.length?"":incomplete?"结果不完整":rows.length?"没有匹配项":"暂无记录";
+  if(tasks){
+   const fresh=items.filter(r=>!r.cachedAt), cached=items.length-fresh.length;
+   const count=fresh.reduce((n,r)=>n+r.count,0);
+   if(!items.length&&term)summary="没有匹配项";
+   else if(!count&&incomplete)summary="未完成数量待核实";
+   else if(term)summary="匹配到 "+count+" 个任务点";
+   else summary=(incomplete?"已查到 ":"未完成 ")+count+" 个任务点";
+   if(cached)summary+=" · 另有 "+cached+" 条历史记录";
+   empty="";
+  }
+  message([note,summary,empty].filter(Boolean).join(" · "),incomplete);
   q("list").innerHTML=items.map(r=>{
    const header=`<div class="row"><strong>${esc(r.title)}</strong>
     <span class="cx-badge ${r.pending||tasks?"cx-todo":""}">${esc(tasks?"剩 "+r.count+" 个":r.status)}</span></div>
-    <div class="sub">${esc([r.course,r.info].filter(Boolean).join(" · "))}</div>`;
+    <div class="sub">${esc([r.course,r.info,r.cachedAt?"历史记录 · "+new Date(r.cachedAt*1000).toLocaleString("zh-CN",{hour12:false}):""].filter(Boolean).join(" · "))}</div>`;
    return inbox?`<article><details><summary>${header}<span class="cx-read">查看正文</span></summary><div class="cx-body">${esc(r.body)}</div></details></article>`:
     `<article>${header}</article>`;
   }).join("");
@@ -1377,13 +1390,18 @@ $("#lgbtn").onclick=startLogin;
        (kind==="inbox"?" · 本地查看不回传已读":"");
      if(!res.progress||!rows.length){
       rows=data.items;incomplete=!!(res.failure||data.warning);
-      note=[res.failure?res.failure+"，保留上次结果":"",data.warning,data.note].filter(Boolean).join(" · ");
+      const warning=res.failure?res.failure+"，保留上次结果":data.warning;
+      const legacy=kind==="tasks"&&warning?.startsWith("未完整读取：");
+      const issues=legacy?[{course:"上次查询",reason:warning}]:data.issues||[];
+      note=[data.note,legacy?"部分课程待核实":warning].filter(Boolean).join(" · ");
+      q("issues").innerHTML=issues.length?`<details><summary>查看待核实课程</summary>${issues.map(i=>
+        `<div>${esc(i.course)} · ${esc(i.reason)}</div>`).join("")}</details>`:"";
       q("search").disabled=q("pending").disabled=false;
       render();
      }
     }else{
      q("stamp").textContent="";
-     rows=[];q("list").innerHTML="";
+     rows=[];q("list").innerHTML=q("issues").innerHTML="";
      message(res.failure||"暂无本机记录，请手动刷新。",!!res.failure);
     }
     if(res.progress){

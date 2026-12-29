@@ -8,14 +8,14 @@
    - **扫码登录**。桌面端点击「获取二维码」，手机端点击「改用扫码登录」，用学习通 App 扫码并确认。若系统 WebView 不支持独立登录窗口，可更新 WebView 或使用扫码登录。请勿将登录二维码发给他人。
 3. 在「作业」「考试」中搜索、查看状态和平台提供的时间，勾选「只看待办」过滤已完成或已过期记录。也可以从「考试 → 学习通考试」进入。状态未知的记录保留在待办中，避免漏看。
 4. 「任务点」先批量查询课程进度，按需读取章节，明细缺失时显示已核实的课程剩余数。部分课程读取失败时，展开「查看待核实课程」可看原因。历史记录单独标注，不计入本次结果。登录触发的同步可以在关闭面板后继续。
-5. 从「通知 → 学习通收件箱」或学习通窗口的「收件箱」查看最近的通知（最多 10 页）。可筛选未读，按标题、发件人和正文搜索。展开正文仅显示列表中的文字，不回传已读，图片和附件需在学习通查看。
+5. 从「通知 → 学习通收件箱」或学习通窗口的「收件箱」查看最近的通知（最多 10 页）。每次从最新一页开始，兼容网页和移动版通知列表。支持置顶通知、未读筛选以及按标题、发件人和正文搜索。后续页读取失败时保留已更新的通知，并将补充的旧通知标为历史记录。展开正文仅显示列表中的文字，不回传已读，图片和附件需在学习通查看。
 6. 每次成功登录学习通同步四类数据。打开、切换、搜索和从本地恢复会话均不会触发联网更新。「刷新」仅更新当前分类。更新时间对应快照保存时间，页面上的剩余时间和未读状态以该时刻为准。刷新失败时保留原结果。任务点按课程更新，已核实完成的课程会移除旧待办。
 
 学习通与教务独立登录，直接通过 HTTPS 请求超星，查询不提交作业、不进入答题、不更新学习进度。会话和查询结果默认加密保存在本机。取消保存或无法加密时，仅在本次运行期间有效。登录失效后仍可查看缓存。点击「退出登录」清除本机学习通会话和缓存，退出教务不会替你退出学习通。
 
 当前按超星网页版的页面结构解析，可能遗漏仅在 App 中开放的项目。已用离线样例测试，尚未用真实账号或 Android 真机验证。涉及截止时间、考试安排时请核对学习通官方客户端。验证码由超星按需提供，无法保证只有首次登录需要验证。
 
-开发验证可运行 `python -m pytest -q tests/test_chaoxing.py`（安装 Node.js 后会同时运行界面测试）。课程进度字段参考 [课程汇总](https://github.com/imfiiish/chaoxing/blob/11e8c0932234068befe34698899b76145b1b4243/docs/API.md) 和 [章节查询](https://github.com/zy2755/AnonSchedule/blob/20608d8dca160eb4c26ea912e41fb4093a40753a/app/src/main/java/com/anon/schedule/ui/mine/CourseProgressScreen.kt)。收件箱字段参考 [Fanxing](https://github.com/muzirin/Fanxing/blob/main/docs/API-RESEARCH.md)。页面适配参考了 [chaoxing-list](https://github.com/Cooanyh/chaoxing-list)、[StarLeap](https://github.com/xavier-kang/StarLeap) 和 [xuexitong-skill](https://github.com/Jane-o-O-o-O/xuexitong-skill) 公开的超星页面字段及请求方式。
+开发验证可运行 `python -m pytest -q tests/test_chaoxing.py`（安装 Node.js 后会同时运行界面测试）。课程进度字段参考 [课程汇总](https://github.com/imfiiish/chaoxing/blob/11e8c0932234068befe34698899b76145b1b4243/docs/API.md) 和 [章节查询](https://github.com/zy2755/AnonSchedule/blob/20608d8dca160eb4c26ea912e41fb4093a40753a/app/src/main/java/com/anon/schedule/ui/mine/CourseProgressScreen.kt)。收件箱字段参考 [网页通知列表](https://github.com/KiesProqwq/stdu-app/blob/35ff9428c2ed88dc036b1d3ce667e0b254575d23/docs/api/xuexitong.md) 和 [移动版通知列表](https://github.com/NekoYume517/guanlitong/blob/ab4d57511b8b48237f8223111481bcd5f8fae531/docs/cx-p1-notify-plan.md)。页面适配参考了 [chaoxing-list](https://github.com/Cooanyh/chaoxing-list)、[StarLeap](https://github.com/xavier-kang/StarLeap) 和 [xuexitong-skill](https://github.com/Jane-o-O-o-O/xuexitong-skill) 公开的超星页面字段及请求方式。
 
 ---
 

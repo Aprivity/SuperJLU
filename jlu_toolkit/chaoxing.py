@@ -12,7 +12,7 @@ from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, HTTPCookieProcessor, Request, build_opener
 
 from . import secure_store
-from .chaoxing_pages import (PageError, SignedOut, chapter_data, chapters, course_totals,
+from .chaoxing_pages import (InboxUnavailable, PageError, SignedOut, chapter_data, chapters, course_totals,
                              fields, parse_courses,
                              parse_exam_table, parse_inbox, parse_list, pending_count, read_page)
 
@@ -31,7 +31,11 @@ NODE_MAP = MOOC + "/job/myjobsnodesmap"
 READ_ERRORS = (OSError, ValueError, PageError, TypeError, AttributeError)
 LISTS = {"work": MOOC + "/work/stu-work", "exam": MOOC + "/exam-ans/exam/phone/examcode"}
 EXAM_TABLE = "https://mooc1.chaoxing.com/exam-ans/exam/test/examcode/examlist?edition=1&nohead=0&fid="
-INBOX = "https://notice.chaoxing.com/pc/notice/getNoticeList"
+NOTICE = "https://notice.chaoxing.com"
+INBOX_HOME = NOTICE + "/pc/notice/myNotice"
+INBOX = NOTICE + "/pc/notice/getNoticeList"
+MOBILE_HOME = NOTICE + "/res/pc/mobileHtml/html/inbox.html"
+MOBILE_INBOX = NOTICE + "/mobile/notice/getNoticeList?type=2"
 SECTIONS = ("work", "inbox", "exam", "tasks")
 HOSTS = {"notice.chaoxing.com", "passport2.chaoxing.com", "mooc1-api.chaoxing.com", "mooc1.chaoxing.com",
          "mooc2-ans.chaoxing.com", "i.chaoxing.com", "passport.chaoxing.com"}
@@ -61,6 +65,8 @@ class Client:
         headers = {"Referer": referer, "User-Agent": "Mozilla/5.0 AppleWebKit/537.36 Chrome/130.0 Safari/537.36"}
         if form:
             headers["X-Requested-With"] = "XMLHttpRequest"
+        if url == INBOX:
+            headers.update({"Origin": NOTICE, "Accept": "application/json, text/javascript, */*; q=0.01"})
         req = Request(url, data=urlencode(form).encode() if form else None, headers=headers)
         try:
             with self.opener.open(req, timeout=12) as res:
@@ -97,24 +103,62 @@ class Client:
         return next((c.value for c in self.jar if c.name == "_uid" and not c.is_expired()
                      and c.value and c.value.isdecimal() and c.value != "0"), None)
 
+    def _notice_page(self, cursor, mobile, skipped):
+        if mobile:
+            url = MOBILE_INBOX + ("&" + urlencode({"lastValue": cursor}) if cursor else "")
+            payload = self.data(url, referer=MOBILE_HOME)
+        else:
+            # 首页游标和筛选值必须显式留空，0 不是首页游标。
+            form = dict.fromkeys(("folderUUID", "kw", "startTime", "endTime", "gKw", "gName",
+                                  "year", "tag", "fidsCode", "filterSenderPuids", "filterTags"), "")
+            form.update(type="0", notice_type="0", sort="0", lastValue=cursor)
+            payload = self.data(INBOX, form=form, referer=INBOX_HOME)
+        return parse_inbox(payload, skipped=skipped)
+
     def inbox(self):
-        items, seen, cursor = [], set(), "0"
-        for _ in range(10):
-            payload = self.data(INBOX, form={"type": 1, "notice_type": 1, "sort": 1, "lastValue": cursor},
-                                referer="https://notice.chaoxing.com/")
-            page, following = parse_inbox(payload)
+        # 访问列表入口以初始化通知域会话，不打开单条通知或回传已读。
+        if self.uid() and not any(c.domain.lstrip(".") == "notice.chaoxing.com" and
+                                  c.name == "JSESSIONID" and not c.is_expired() for c in self.jar):
+            try:
+                read_page(self.read(INBOX_HOME))
+            except (OSError, ValueError):
+                pass  # 列表入口暂不可用时，仍可直接请求列表
+        items, seen, visited = [], set(), set()
+        cursor, mobile, skipped = "", False, []
+        for index in range(10):
+            try:
+                try:
+                    page, following = self._notice_page(cursor, mobile, skipped)
+                except (InboxUnavailable, ValueError):
+                    if index:
+                        raise
+                    # 仅首页协议不兼容时切换，登录失效、限流及验证提示直接返回。
+                    skipped.clear()
+                    mobile = True
+                    page, following = self._notice_page("", mobile, skipped)
+            except (PageError, ValueError, OSError) as exc:
+                if not items:
+                    if isinstance(exc, PageError):
+                        raise
+                    raise PageError("收件箱连接或响应异常，请稍后刷新。") from None
+                reason = str(exc) if isinstance(exc, PageError) else "收件箱连接或响应异常。"
+                return {"items": items, "warning": f"仅更新前 {index} 页。{reason}"}
+            visited.add(cursor)
             before = len(items)
             for identifier, row in page:
-                key = identifier or (row["title"], row["course"], row["info"], row["body"])
+                key = identifier or _notice_key(row)
                 if key not in seen:
                     seen.add(key)
                     items.append(row)
-            if len(items) == before or not following.isdecimal() or following in ("0", cursor):
+            if len(items) == before or not following or following in visited:
                 break
             cursor = following
-        else:
-            return {"items": items, "note": "显示最近 10 页通知"}
-        return {"items": items}
+        result = {"items": items}
+        if len(visited) == 10:
+            result["note"] = "显示最近 10 页通知"
+        if skipped:
+            result["warning"] = f"{sum(skipped)} 条通知格式异常，请在学习通核对。"
+        return result
 
     def fetch_section(self, section, progress, course_data=None):
         if section == "work":
@@ -256,6 +300,21 @@ class Client:
             return rows, ""
         partial = any(n is None for _, n in nodes.values())
         return rows, "部分章节进度缺失" if partial else ""
+
+
+def _notice_key(row):
+    return row["title"], row["course"], row["info"], row["body"]
+
+
+def _merge_inbox(result, previous):
+    """后续页失败时仍显示新通知，并保留未取回的旧通知及其原始时间。"""
+    limit = max(len(result["items"]), 500)
+    fresh = {_notice_key(row) for row in result["items"]}
+    for row in previous["items"]:
+        if _notice_key(row) not in fresh:
+            result["items"].append(dict(row, cachedAt=row.get("cachedAt", previous["updated"])))
+    # 连续分页失败时限制历史记录数量。
+    del result["items"][limit:]
 
 
 def _merge_tasks(result, previous):
@@ -409,7 +468,9 @@ class Chaoxing:
                 if result is not None:
                     if key == "tasks" and key in self.snapshots:
                         _merge_tasks(result, self.snapshots[key])
-                    if key != "tasks" and result.get("warning") and key in self.snapshots:
+                    if key == "inbox" and result.get("warning") and key in self.snapshots:
+                        _merge_inbox(result, self.snapshots[key])
+                    if key not in ("tasks", "inbox") and result.get("warning") and key in self.snapshots:
                         error = result["warning"]
                     else:
                         self.snapshots[key] = dict(result, updated=int(time.time()))

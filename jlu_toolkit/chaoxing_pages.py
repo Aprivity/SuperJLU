@@ -316,36 +316,76 @@ def _notice_time(value):
     return raw[:32]
 
 
-def parse_inbox(data):
-    """兼容 notices.list、data.notices 和直接列表；格式不明时不覆盖缓存。"""
-    cursor = None
+class InboxUnavailable(PageError):
+    """列表接口不兼容，允许切换到同站的移动版收件箱。"""
+
+
+def _check_inbox_status(block):
+    failed = any(str(block.get(k)).strip().lower() in ("false", "-1", "0")
+                 for k in ("result", "success", "status"))
+    code = str(block.get("code", ""))
+    if not failed and code not in ("401", "403", "429"):
+        return
+    # 仅判别错误类别，原始消息可能带账号、链接等信息，不展示或写入缓存。
+    reason = str(block.get("msg") or block.get("message") or "")
+    if code == "429" or re.search("频繁|太快|限流|too many", reason, re.I):
+        raise PageError("收件箱请求频繁，请稍后刷新。")
+    if re.search("验证码|安全验证|人机|captcha", reason, re.I):
+        raise PageError("收件箱需要验证，请在学习通官方页面完成验证后再刷新。")
+    if code == "401" or re.search("登录|失效|未授权|login|session", reason, re.I):
+        raise SignedOut()
+    if code == "403" or re.search("无权|没有权限|禁止访问", reason):
+        raise PageError("当前账号没有收件箱访问权限，请在学习通核对。")
+    raise InboxUnavailable("学习通未返回通知列表，请稍后刷新。")
+
+
+def parse_inbox(data, *, skipped=None):
+    """兼容网页和移动版列表。只接受明确的列表，拒绝用失败响应清空缓存。"""
+    cursor, last_page, pinned = None, False, []
     block = data
     for _ in range(6):
         if not isinstance(block, dict):
             break
-        if any(str(block.get(k)).lower() in ("false", "-1") for k in ("result", "success", "status")):
-            raise PageError("收件箱读取失败，请检查学习通登录状态。")
+        _check_inbox_status(block)
+        if isinstance(block.get("topNotices"), list):
+            pinned.extend(block["topNotices"])
         cursor = block.get("lastGetId", cursor)
+        last_page |= str(block.get("lastPage")).lower() in ("1", "true")
         block = next((block[k] for k in ("notices", "noticeList", "list", "data", "rows", "items", "results")
                       if isinstance(block.get(k), (list, dict))), None)
     if not isinstance(block, list):
-        raise PageError("无法识别学习通收件箱，请在官方客户端核对。")
+        raise InboxUnavailable("无法识别学习通收件箱格式，请在官方客户端核对。")
     rows = []
-    for raw in block:
+    invalid = 0
+    for raw in pinned + block:
         if not isinstance(raw, dict):
-            raise PageError("收件箱返回了无法识别的记录。")
+            invalid += 1
+            continue
         title = _notice_text(raw.get("noticeTitle") or raw.get("title"))
         body = _notice_text(raw.get("content") or raw.get("noticeContent"))
         if not (title or body):
-            raise PageError("部分通知无法读取，请在学习通核对。")
+            if not raw.get("attachment"):
+                invalid += 1
+                continue
+            title = "附件通知"
         sender = _notice_text(raw.get("createrName") or raw.get("creatorName") or raw.get("senderName"))
         course = _notice_text(raw.get("courseName"))
-        stamp = _notice_time(raw.get("completeTime") or raw.get("time") or
+        stamp = _notice_time(raw.get("completeTime") or raw.get("insertTime") or raw.get("time") or
                              raw.get("createDate") or raw.get("publishTime"))
         flag = str(raw.get("isRead", raw.get("isread"))).lower()
+        if flag == "none" and str(raw.get("redDot")) in ("0", "1"):
+            flag = "false" if str(raw["redDot"]) == "1" else "true"
         status = {"true": "已读", "1": "已读", "false": "未读", "0": "未读"}.get(flag, "状态未知")
-        identity = str(raw.get("id") or raw.get("noticeId") or "")
+        identity = next((str(raw[k]) for k in ("idCode", "uuid", "id", "noticeId", "noticeid", "notice_id")
+                         if raw.get(k)), "")
         rows.append((identity, dict(title=title or "无标题通知", course=" · ".join(filter(None, (sender, course))),
                                     info=stamp, status=status, pending=status == "未读",
                                     body=body or "无文字正文，请到学习通查看附件。")))
-    return rows, str(cursor or "")
+    if invalid:
+        if not rows or skipped is None:
+            raise InboxUnavailable("收件箱记录格式异常，请在学习通核对。")
+        skipped.append(invalid)
+    following = str(cursor or "").strip()
+    if last_page or not block or following.lower() in ("0", "-1", "null") or len(following) > 512:
+        following = ""
+    return rows, following

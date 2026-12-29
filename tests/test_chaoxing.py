@@ -60,6 +60,8 @@ def service(tmp_path, monkeypatch):
             return '{"status":true}'
         if url == cx.LISTS["work"]:
             return WORK
+        if url == cx.INBOX_HOME:
+            return "<title>通知中心</title>"
         if url == cx.INBOX:
             return json.dumps({"notices": {"list": [{"id": "1", "content": "请按时提交", "isread": 0}]}})
         if url == cx.EXAM_TABLE:
@@ -180,7 +182,7 @@ def test_inbox_cursor_and_sanitization(monkeypatch):
         return {"data": {"notices": [record, {"noticeId": 10, "isRead": "1", "title": "通知"}]}}
     monkeypatch.setattr(client, "data", page)
     result = client.inbox()["items"]
-    assert len(result) == 2 and calls == ["0", "98765"]
+    assert len(result) == 2 and calls == ["", "98765"]
     assert result[0]["body"] == "第一行\n实习\n时间[图片]"
     assert result[0]["status"] == "未读" and result[0]["info"] == "2024-01-01 08:00"
     assert result[1]["status"] == "已读"
@@ -524,3 +526,116 @@ def test_course_total_prevents_double_count(monkeypatch):
     for total in (3, 6, 8):
         rows, error = client.tasks(("1", "2", "3"), total)
         assert not error and sum(n for _, n in rows) == total
+
+
+def test_notice_form_and_cold_session(monkeypatch):
+    from email.message import Message
+    from urllib.parse import parse_qs
+    client = cx.Client()
+    client.jar.set_cookie(cookie())
+    requests = []
+
+    def send(req, timeout):
+        requests.append(req.full_url)
+        if req.full_url == cx.INBOX_HOME:
+            assert req.get_method() == "GET"
+            session_cookie = cookie()
+            session_cookie.name, session_cookie.domain = "JSESSIONID", "notice.chaoxing.com"
+            client.jar.set_cookie(session_cookie)
+            response = io.BytesIO(b"<title>Inbox</title>")
+        else:
+            assert req.full_url == cx.INBOX and req.get_method() == "POST"
+            assert req.get_header("Referer") == cx.INBOX_HOME
+            assert req.get_header("Origin") == cx.NOTICE
+            form = parse_qs(req.data.decode(), keep_blank_values=True)
+            assert len(form) == 15
+            assert all(form[k] == ["0"] for k in ("type", "notice_type", "sort"))
+            assert all(form[k] == [""] for k in form if k not in ("type", "notice_type", "sort"))
+            response = io.BytesIO(b'{"status":true,"notices":{"list":[]}}')
+        response.headers = Message()
+        return response
+
+    monkeypatch.setattr(client.opener, "open", send)
+    assert client.inbox() == {"items": []}
+    assert client.inbox() == {"items": []}
+    assert requests == [cx.INBOX_HOME, cx.INBOX, cx.INBOX]
+
+
+def test_inbox_rejected_form_uses_mobile_and_restarts_at_latest(monkeypatch):
+    client = cx.Client()
+    calls = []
+    def data(url, **kw):
+        calls.append(url)
+        if url == cx.INBOX:
+            return {"status": False, "msg": "参数异常", "notices": {"list": []}}
+        assert kw == {"referer": cx.MOBILE_HOME}
+        if url == cx.MOBILE_INBOX:
+            pin = {"idCode": "private-1", "title": "置顶", "redDot": 1, "insertTime": 1704067200000}
+            return {"status": True, "topNotices": [pin], "notices": {
+                "list": [pin, {"uuid": "private-2", "attachment": "private-url"}],
+                "lastPage": False, "lastGetId": "p+/=2"}}
+        assert url == cx.MOBILE_INBOX + "&lastValue=p%2B%2F%3D2"
+        return {"status": True, "notices": {"lastGetId": 1234, "lastPage": "true",
+                                             "list": [{"title": "旧通知", "isread": 1}]}}
+    monkeypatch.setattr(client, "data", data)
+    for _ in range(2):
+        result = client.inbox()
+        assert [r["title"] for r in result["items"]] == ["置顶", "附件通知", "旧通知"]
+        assert result["items"][0]["info"] == "2024-01-01 08:00"
+        assert result["items"][0]["pending"] and not result["items"][-1]["pending"]
+        assert "private" not in str(result)
+    assert len(calls) == 6 and calls[:3] == calls[3:]
+
+
+@pytest.mark.parametrize(("message", "expected"), [
+    ("请先登录", "登录"), ("需要安全验证", "验证"), ("请求频繁", "频繁"), ("没有权限", "权限"),
+])
+def test_inbox_explicit_failure_does_not_retry_or_leak(service, monkeypatch, message, expected):
+    login(service)
+    original = snapshot(service, "inbox")["data"]
+    calls = []
+    def data(url, **kw):
+        calls.append(url)
+        return {"status": False, "msg": message + " private", "notices": {"list": []}}
+    monkeypatch.setattr(service.client, "data", data)
+    result = snapshot(service, "inbox", True)
+    assert calls == [cx.INBOX] and result["ready"] and result["data"] == original
+    assert expected in result["failure"] and "private" not in str(result)
+    assert snapshot(service, "tasks")["data"]["items"]
+
+
+def test_inbox_partial_pages_preserve_latest_and_history(service, monkeypatch, tmp_path):
+    pytest.importorskip("cryptography")
+    monkeypatch.setattr(secure_store, "_get_key", lambda create: b"k" * 32)
+    login(service, True)
+    old = snapshot(service, "inbox")["data"]
+    current = {"title": "新通知", "idCode": "new", "isread": 0}
+    def data(url, **kwargs):
+        if not kwargs["form"]["lastValue"]:
+            return {"status": True, "notices": {"list": [current], "lastGetId": 123}}
+        return {"status": False, "msg": "private"}
+    monkeypatch.setattr(service.client, "data", data)
+    for _ in range(2):
+        result = snapshot(service, "inbox", True)["data"]
+        assert "仅更新前 1 页" in result["warning"] and "private" not in str(result)
+        latest, historical = result["items"]
+        assert latest["title"] == "新通知" and "cachedAt" not in latest
+        assert historical["cachedAt"] == old["updated"] and historical["body"] == "请按时提交"
+    assert snapshot(cx.Chaoxing(tmp_path), "inbox")["data"] == result
+    monkeypatch.setattr(service.client, "data", lambda *a, **kw: {"status": False, "msg": "private"})
+    res = snapshot(service, "inbox", True)
+    assert res["failure"] and "登录" not in res["failure"] and res["data"] == result
+    monkeypatch.setattr(service.client, "data", lambda *a, **kw: {"notices": {"list": [current]}})
+    res = snapshot(service, "inbox", True)
+    assert not res["failure"] and "warning" not in res["data"] and len(res["data"]["items"]) == 1
+
+
+def test_unreadable_notice_does_not_drop_entire_page(monkeypatch):
+    client = cx.Client()
+    def data(url, **kw):
+        assert url == cx.INBOX
+        return {"status": True, "notices": {"list": [None, {}, {"title": "正常通知"}]}}
+    monkeypatch.setattr(client, "data", data)
+    result = client.inbox()
+    assert result["items"][0]["title"] == "正常通知"
+    assert "2 条" in result["warning"]
